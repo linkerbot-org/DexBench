@@ -1,0 +1,45 @@
+# Sensor profile：O6 压阻触觉的策略可见口径。
+#
+# 数值与 src/vtla_bench/tactile/config/o6_response.yaml 同源。布局与响应都还是
+# provisional（阵列安装几何靠碰撞网格估算、gain 由规格反推），所以 layout_sha256 /
+# response_sha256 一旦更新就必须换 sensor_profile_id，旧榜不与新榜混排。
+
+sensor_schema: evolabs.vtla_bench.sensor.v0
+sensor_profile_id: o6_tactile_v0
+
+# pipeline = src/vtla_bench/tactile 的完整链路；proxy = demo 里"每指冲量摊到中心 cell"
+# 的稀疏代理。proxy 只能进诊断板，不参加触觉必要性认证。
+tactile_source: pipeline
+
+# src/vtla_bench/tactile/frames.py:112 会按 other_actor_path 剔除机器人自接触。
+# 这是传感器模型的一项选择，必须写在这里；truth 仍然完整记录自接触。
+tactile_self_contact: excluded
+
+taxel_shape: [2, 5, 10, 4]
+hand_order: [left, right]
+finger_order: [thumb, index, middle, ring, little]
+
+counts_per_newton: 12.75
+trigger_deadband_n: 0.5
+noise_sigma_counts: 1.0
+saturation_counts: 255
+quantize: true
+
+layout_sha256: provisional
+response_sha256: provisional
+
+# 策略可见的触觉只有响应后的 counts。contract.py:133 的 observation.normal_force_n
+# 是响应前的 captured force，依赖接触点计数的 valid 也一样，都不得透传。
+observation_whitelist:
+  - tactile_counts
+  - tactile_capture_tick
+  - tactile_arrival_tick
+  - tactile_transport_valid
+observation_forbidden:
+  - normal_force_n
+  - valid
+  - contact_point_count
+  - captured_force_n
+  - capture_ratio
+  - centre_of_pressure_m
+  - contact_mask_taxels

@@ -1,0 +1,48 @@
+# O6-BBT / 子榜 A：隐藏单球转移。alpha 两个任务之一。
+
+task_schema: evolabs.vtla_bench.task.v0
+task_id: bbt_one
+suite: O6-BBT
+suite_version: 0.1.0-alpha
+board: A
+release_ready: true
+
+instruction: 把盒子里的球拿出来，放进接收盒。
+language_variants:
+  - 把盒子里的球拿出来，放进接收盒。
+  - 从这个盒子里取出小球，放到另一个盒子里。
+
+profiles:
+  rules: 0.2.0-draft
+  runtime: lab_240_30
+  sensor: o6_tactile_v0
+  scene: ar508_o6_bbt_v0
+
+required_objects: 1
+allowed_hands: [right]
+source_box: A
+target_box: B
+timeout_s: 120.0
+
+checkers:
+  - reach_inside
+  - touch
+  - caged
+  - held
+  - lift_clear
+  - above_target
+  - deposited
+  - release_in
+  - settled_in
+  - retreat
+  - commit
+  - all_done
+success_checker: all_done
+
+# 预注册变体，报告时等权聚合。position_layer 是球在起点盒里的分层位置，
+# box_jitter 是接收盒的小扰动。
+variants:
+  - id: near
+    weight: 1.0
+  - id: far
+    weight: 1.0

@@ -1,0 +1,44 @@
+{
+  "task_schema": "evolabs.vtla_bench.task.v0",
+  "task_id": "bbt_two_blind_sweep",
+  "suite": "O6-BBT",
+  "suite_version": "0.1.2-blind-sweep",
+  "board": "blind-sweep-diagnostic",
+  "release_ready": false,
+  "instruction": "Enter the left side of the tall box vertically, sweep right until tactile contact, then grasp and transfer both yellow balls into the low cardboard box.",
+  "profiles": {
+    "rules": "0.2.0-draft",
+    "runtime": "lab_240_30",
+    "sensor": "o6_tactile_v0",
+    "scene": "ar508_o6_bbt_blind_sweep_v1"
+  },
+  "required_objects": 2,
+  "allowed_hands": [
+    "right"
+  ],
+  "source_box": "A",
+  "target_box": "B",
+  "target_containment": "footprint_on_floor",
+  "timeout_s": 180,
+  "checkers": [
+    "reach_inside",
+    "touch",
+    "caged",
+    "held",
+    "lift_clear",
+    "above_target",
+    "deposited",
+    "release_in",
+    "settled_in",
+    "retreat",
+    "commit",
+    "all_done"
+  ],
+  "success_checker": "all_done",
+  "variants": [
+    {
+      "id": "left_to_right_tactile_search",
+      "weight": 1
+    }
+  ]
+}

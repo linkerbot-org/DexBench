@@ -1,0 +1,38 @@
+# Nominal reverse-demo scene. Actual geometry is recorded in each scene manifest.
+scene_schema: evolabs.vtla_bench.scene.v0
+scene_profile_id: ar508_o6_bbt_reverse_v0
+gravity_mps2: 9.81
+object:
+  kind: tennis_ball
+  radius_m: 0.0325
+  mass_kg: 0.057
+  angular_damping_s_inv: 5.0
+  mass_tolerance_kg: 0.005
+table:
+  z_top_m: 0.9702
+  aabb_xy: [0.347, 0.038, 0.947, 1.238]
+boxes:
+  A:
+    prim: /World/Objects/CardboardBox12x12x24cm
+    cavity_xy_m: [0.259, 0.199]
+    cavity_depth_m: 0.122
+    wall_height_m: 0.125
+    dynamic: false
+  B:
+    prim: /World/Objects/CardboardBoxSmall20x5x5cm
+    cavity_xy_m: [0.254, 0.204]
+    cavity_depth_m: 0.047
+    wall_height_m: 0.05
+    dynamic: false
+hands:
+  right:
+    pads: [right_thumb, right_index, right_middle, right_ring, right_little]
+    palm: right_palm
+  left:
+    pads: [left_thumb, left_index, left_middle, left_ring, left_little]
+    palm: left_palm
+allowed_self_contact_pairs: []
+occlusion:
+  overlay: null
+  hidden_source_verified: false
+  min_source_pixels: 500

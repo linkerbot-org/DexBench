@@ -1,0 +1,243 @@
+{
+  "abort_reason": null,
+  "action": {
+    "hand_joint_indices": {
+      "right": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    "mode": "joint_position_abs"
+  },
+  "actors": [
+    {
+      "actor_id": 0,
+      "name": "ball_0",
+      "object_uid": "ball_0",
+      "prim_path": "/World/Objects/TennisBall0",
+      "role": "object"
+    },
+    {
+      "actor_id": 1,
+      "hand_uid": "right",
+      "name": "right_thumb",
+      "pad_uid": "right_thumb",
+      "prim_path": "/World/Robot/.../rh_hand_base_link/rh_thumb_distal",
+      "role": "pad"
+    },
+    {
+      "actor_id": 2,
+      "hand_uid": "right",
+      "name": "right_index",
+      "pad_uid": "right_index",
+      "prim_path": "/World/Robot/.../rh_hand_base_link/rh_index_distal",
+      "role": "pad"
+    },
+    {
+      "actor_id": 3,
+      "hand_uid": "right",
+      "name": "right_middle",
+      "pad_uid": "right_middle",
+      "prim_path": "/World/Robot/.../rh_hand_base_link/rh_middle_distal",
+      "role": "pad"
+    },
+    {
+      "actor_id": 4,
+      "hand_uid": "right",
+      "name": "right_ring",
+      "pad_uid": "right_ring",
+      "prim_path": "/World/Robot/.../rh_hand_base_link/rh_ring_distal",
+      "role": "pad"
+    },
+    {
+      "actor_id": 5,
+      "hand_uid": "right",
+      "name": "right_little",
+      "pad_uid": "right_little",
+      "prim_path": "/World/Robot/.../rh_hand_base_link/rh_pinky_distal",
+      "role": "pad"
+    },
+    {
+      "actor_id": 6,
+      "hand_uid": "right",
+      "name": "right_palm",
+      "prim_path": "/World/Robot/.../rh_hand_base_link/rh_palm",
+      "role": "palm"
+    },
+    {
+      "actor_id": 7,
+      "hand_uid": "right",
+      "name": "rh_index_proximal",
+      "prim_path": "/World/Robot/.../rh_hand_base_link/rh_index_proximal",
+      "role": "robot_link"
+    },
+    {
+      "actor_id": 8,
+      "hand_uid": "right",
+      "name": "arm_right_link7",
+      "prim_path": "/World/Robot/arm_right_link7",
+      "role": "robot_link"
+    },
+    {
+      "actor_id": 9,
+      "hand_uid": "right",
+      "name": "UpperBodyLink",
+      "prim_path": "/World/Robot/UpperBodyLink",
+      "role": "robot_link"
+    },
+    {
+      "actor_id": 10,
+      "box_role": "box_bottom",
+      "box_uid": "A",
+      "name": "Bottom",
+      "prim_path": "/World/Objects/CardboardBoxSmall20x5x5cm/Bottom",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 11,
+      "box_role": "box_wall",
+      "box_uid": "A",
+      "name": "WallXLo",
+      "prim_path": "/World/Objects/CardboardBoxSmall20x5x5cm/WallXLo",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 12,
+      "box_role": "box_wall",
+      "box_uid": "A",
+      "name": "WallXHi",
+      "prim_path": "/World/Objects/CardboardBoxSmall20x5x5cm/WallXHi",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 13,
+      "box_role": "box_wall",
+      "box_uid": "A",
+      "name": "WallYLo",
+      "prim_path": "/World/Objects/CardboardBoxSmall20x5x5cm/WallYLo",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 14,
+      "box_role": "box_wall",
+      "box_uid": "A",
+      "name": "WallYHi",
+      "prim_path": "/World/Objects/CardboardBoxSmall20x5x5cm/WallYHi",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 15,
+      "box_role": "box_bottom",
+      "box_uid": "B",
+      "name": "Bottom",
+      "prim_path": "/World/Objects/CardboardBox12x12x24cm/Bottom",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 16,
+      "box_role": "box_wall",
+      "box_uid": "B",
+      "name": "WallXLo",
+      "prim_path": "/World/Objects/CardboardBox12x12x24cm/WallXLo",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 17,
+      "box_role": "box_wall",
+      "box_uid": "B",
+      "name": "WallXHi",
+      "prim_path": "/World/Objects/CardboardBox12x12x24cm/WallXHi",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 18,
+      "box_role": "box_wall",
+      "box_uid": "B",
+      "name": "WallYLo",
+      "prim_path": "/World/Objects/CardboardBox12x12x24cm/WallYLo",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 19,
+      "box_role": "box_wall",
+      "box_uid": "B",
+      "name": "WallYHi",
+      "prim_path": "/World/Objects/CardboardBox12x12x24cm/WallYHi",
+      "role": "box_part"
+    },
+    {
+      "actor_id": 20,
+      "name": "TabletopAuthority",
+      "prim_path": "/World/Environment/StaticCollision/TabletopAuthority",
+      "role": "support"
+    },
+    {
+      "actor_id": 21,
+      "name": "unresolved",
+      "role": "unknown"
+    }
+  ],
+  "bodies": [
+    {
+      "index": 0,
+      "name": "ball_0"
+    },
+    {
+      "index": 1,
+      "name": "right_palm"
+    }
+  ],
+  "episode_schema": "evolabs.vtla_bench.episode.v0",
+  "episode_uuid": "f839408a718751e0bfbe58f79832328c",
+  "instruction": "",
+  "policy_inputs": [
+    "obs.q_rad",
+    "obs.tactile_counts",
+    "scene.box_prior"
+  ],
+  "policy_seed": 7,
+  "required_objects": 1,
+  "rule_version": null,
+  "runtime": {
+    "box_dynamic": false,
+    "close_trigger": "tactile",
+    "collision_coverage": {
+      "boxes": "verified",
+      "robot_links": "verified",
+      "table": "verified"
+    },
+    "control_decimation": 8,
+    "engine": "isaac_lab",
+    "hand_joint_indices": {
+      "right": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    "isolated": false,
+    "lockstep": true,
+    "obs_period_ticks": 8,
+    "physics_hz": 240,
+    "policy_inputs": [
+      "obs.q_rad",
+      "obs.tactile_counts",
+      "scene.box_prior"
+    ],
+    "runtime_profile_id": "lab_240_30",
+    "tactile_masked": false,
+    "tactile_source": "pipeline"
+  },
+  "spec_sha256": null,
+  "status": "completed",
+  "suite_version": null,
+  "task_id": "bbt_one",
+  "task_schema": null
+}

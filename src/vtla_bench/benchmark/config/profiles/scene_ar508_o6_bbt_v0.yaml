@@ -1,0 +1,69 @@
+# Scene profile：AR5-08 双臂 + 双 LinkerHand O6 工作台上的 BBT 场景标称值。
+#
+# 这里是**标称与容差**，不是运行时输入：每集的实际内腔边界、出口平面、UID 映射由
+# 录制端算好写进 scene_manifest.json，judge 只读 manifest，不依赖 pxr。本文件用于
+# 校验 manifest 是否落在允许范围内，以及给合成 episode 一个可复现的默认场景。
+#
+# 几何来自 pick_place_workstation/scene/workstation_ar508_l20_visual_background.usda
+# （survey-2026-09-07.md §2.2 已按 USD 核实）。
+
+scene_schema: evolabs.vtla_bench.scene.v0
+scene_profile_id: ar508_o6_bbt_v0
+
+gravity_mps2: 9.81
+
+object:
+  kind: tennis_ball
+  radius_m: 0.0325
+  mass_kg: 0.057
+  angular_damping_s_inv: 5.0
+  # 资产本身没有显式质量，PhysX 默认密度会给约 0.14 kg；录制端必须在 session 层
+  # 设成真网球的 57 g 并把实际值写进 manifest。
+  mass_tolerance_kg: 0.005
+
+table:
+  z_top_m: 0.9702
+  aabb_xy: [0.347, 0.038, 0.947, 1.238]
+
+boxes:
+  # 起点盒（球的隐藏处）。壁高只有 5 cm，装 6.5 cm 的球时球顶与口沿齐平，
+  # 任何前方俯视相机都看得见球 —— 遮挡必须靠 overlay 罩体，不能靠相机位姿。
+  A:
+    prim: /World/Objects/CardboardBoxSmall20x5x5cm
+    cavity_xy_m: [0.254, 0.204]
+    interior_extra_xy_m: [0.06, 0.06]
+    wall_height_m: 0.05
+    center_m: [0.677, 0.610, 0.967]
+    interior_expansion_anchor: lower
+    translation_world_m: [0.0, -0.27, 0.0]
+    yaw_deg: 90.0
+    dynamic: false
+  B:
+    prim: /World/Objects/CardboardBox12x12x24cm
+    cavity_xy_m: [0.259, 0.199]
+    interior_extra_xy_m: [0.04, 0.08]
+    interior_expansion_anchor: upper
+    wall_height_m: 0.125
+    center_m: [0.627, 0.2525, 0.967]
+    translation_world_m: [0.0, -0.12, 0.0]
+    yaw_deg: 0.0
+    dynamic: false
+
+hands:
+  right:
+    pads: [right_thumb, right_index, right_middle, right_ring, right_little]
+    palm: right_palm
+  left:
+    pads: [left_thumb, left_index, left_middle, left_ring, left_little]
+    palm: left_palm
+
+# 允许的自碰撞邻接对（相邻 link 天然接触，不算自穿透）。随 robot profile 冻结；
+# 空表示 M0.5 探针尚未确认，judge 会把任何自接触都当候选自穿透来查。
+allowed_self_contact_pairs: []
+
+# 遮挡：alpha 阶段起点盒尚未加罩体，hidden_source_verified 为 false 时所有结果
+# 只能标 pipeline-smoke / diagnostic，不能下"触觉必需"结论。
+occlusion:
+  overlay: null
+  hidden_source_verified: false
+  min_source_pixels: 500

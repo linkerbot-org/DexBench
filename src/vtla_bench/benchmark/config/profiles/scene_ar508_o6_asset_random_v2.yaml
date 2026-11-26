@@ -1,0 +1,46 @@
+scene_schema: evolabs.vtla_bench.scene.v0
+scene_profile_id: ar508_o6_asset_random_v2
+gravity_mps2: 9.81
+object:
+  kind: tennis_ball
+  radius_m: 0.0325
+  mass_kg: 0.057
+  angular_damping_s_inv: 5
+  mass_tolerance_kg: 0.005
+table:
+  z_top_m: 0.9702
+  aabb_xy: [0.3472, 0.0375, 0.9472, 1.2375]
+boxes:
+  A:
+    prim: /World/Objects/CardboardBox12x12x24cm
+    cavity_xy_m: [0.119, 0.219]
+    cavity_depth_m: 0.122
+    wall_height_m: 0.125
+    dynamic: false
+    outer_size_world_m: [0.125, 0.225, 0.125]
+  B:
+    prim: /World/Objects/CardboardBoxSmall20x5x5cm
+    cavity_xy_m: [0.194, 0.144]
+    cavity_depth_m: 0.047
+    wall_height_m: 0.05
+    dynamic: false
+    outer_size_world_m: [0.20, 0.15, 0.05]
+hands:
+  right:
+    pads: [right_thumb, right_index, right_middle, right_ring, right_little]
+    palm: right_palm
+  left:
+    pads: [left_thumb, left_index, left_middle, left_ring, left_little]
+    palm: left_palm
+allowed_self_contact_pairs: []
+occlusion:
+  overlay: null
+  hidden_source_verified: false
+camera:
+  profile_id: vtla_chest_asset45_v1
+  mount_mode: asset_pitch45
+randomization:
+  source_box_shift_xy_m: [0.1, 0.1]
+  target_box_shift_xy_m: [0.1, 0.1]
+  box_shift_max_radius_m: 0.1
+  scope: independent XY uniform proposals within 100 mm radius, conditioned on table bounds and 10 mm box clearance

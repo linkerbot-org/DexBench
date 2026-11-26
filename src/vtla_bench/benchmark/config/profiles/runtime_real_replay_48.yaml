@@ -1,0 +1,39 @@
+# Runtime profile：真机 teleop 采集回放（方案 R1，`ingest-real` 的落盘口径）。
+#
+# **这不是一个仿真节拍。** 真机没有物理步，也没有锁步协议：各话题自己跑自己的频率，
+# 观测与动作之间没有 `obs_j -> act_j -> state_{j+1}` 的因果保证。这里的 physics_hz
+# 只是转换器把所有话题重采样到的**记录网格频率**，tick 就是网格下标。
+#
+# 网格取 48 Hz，理由是触觉是唯一无法插值补出来的通道，而它的真机原生频率就在这里：
+# ~/data/evolabs-assets/0901 十集实测（2026-09-09）
+#   /cb_{left,right}_hand_force      46.5 ~ 48.2 Hz   <- 网格按它定
+#   /joint_states                    93.8 ~ 97.5 Hz   (降采样，取网格点前最近一帧)
+#   /joint_ee_state                  93.8 ~ 97.5 Hz
+#   /wbc_teleop/joint_command        27.7 ~ 29.2 Hz   (零阶保持升采样)
+#   /{left,right}_hand_controller/commands  9.68 ~ 9.79 Hz (零阶保持升采样)
+#   /{left,right}_hand/gesture_status  ~2 Hz          (只做切分点，不进网格)
+# 动作通道的原生频率低于网格，是零阶保持铺上来的；这一点写在 episode 的
+# meta.runtime.real_capture 里，别把 48 Hz 当成真机的指令下发频率。
+
+runtime_schema: evolabs.vtla_bench.runtime.v0
+runtime_profile_id: real_replay_48
+engine: real_robot_replay
+
+# 记录网格 48 Hz；每个 tick 一个观测、一个动作。
+physics_hz: 48
+control_decimation: 1
+obs_period_ticks: 1
+
+# 真机上锁步语义不成立：观测与指令是两条独立的异步流，转换器只做时间对齐。
+# 这类集因此只进诊断板。
+lockstep: false
+
+# 真机没有盒子（这批数据是开放桌面取放），box_dynamic 无意义，保守取 false。
+box_dynamic: false
+
+# 真机没有引擎接触，逐对碰撞覆盖无从谈起，全部 unverified：
+# safety_coverage 会因此判 unverified，该集只进诊断板，这是预期行为。
+collision_coverage:
+  robot_links: unverified
+  boxes: unverified
+  table: unverified

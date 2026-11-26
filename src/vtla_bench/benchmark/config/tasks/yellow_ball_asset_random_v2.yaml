@@ -1,0 +1,23 @@
+task_schema: evolabs.vtla_bench.task.v0
+task_id: yellow_ball_asset_random_v2
+suite: O6-BBT
+suite_version: 0.2.0-asset-random
+board: yellow-ball-asset-random-diagnostic
+release_ready: false
+instruction: Pick up the yellow ball from the white box, transfer it to the target box, release it and leave it stable.
+profiles:
+  rules: 0.3.1-draft
+  runtime: lab_240_30
+  sensor: o6_tactile_v0
+  scene: ar508_o6_asset_random_v2
+required_objects: 1
+allowed_hands: [right]
+source_box: A
+target_box: B
+target_containment: footprint_on_floor
+timeout_s: 180
+checkers: [reach_inside, touch, caged, held, lift_clear, above_target, deposited, release_in, settled_in, retreat, commit, all_done]
+success_checker: all_done
+variants:
+  - id: asset_chest45_independent_box_xy_10cm
+    weight: 1

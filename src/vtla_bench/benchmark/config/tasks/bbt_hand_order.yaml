@@ -1,0 +1,51 @@
+# O6-BBT / 子榜 C：按指令用指定的手、按指定顺序串行交付。第二阶段任务，alpha 不发布。
+#
+# 左手闭环尚未验证（交付计划 §16 第 2 条：所有阈值只在右手上核过），
+# 所以这个任务在左手可用之前只是候选，release_ready 保持 false。
+
+task_schema: evolabs.vtla_bench.task.v0
+task_id: bbt_hand_order
+suite: O6-BBT
+suite_version: 0.1.0-alpha
+board: C
+release_ready: false
+
+instruction: 先用左手放一个球，再用右手放另一个。
+language_variants:
+  - 先用左手放一个球，再用右手放另一个。
+  - 先用右手放一个球，再用左手放另一个。
+
+profiles:
+  rules: 0.2.0-draft
+  runtime: lab_240_30
+  sensor: o6_tactile_v0
+  scene: ar508_o6_bbt_v0
+
+required_objects: 2
+allowed_hands: [left, right]
+hand_sequence: [left, right]
+source_box: A
+target_box: B
+timeout_s: 120.0
+
+checkers:
+  - reach_inside
+  - touch
+  - caged
+  - held
+  - lift_clear
+  - above_target
+  - deposited
+  - release_in
+  - settled_in
+  - retreat
+  - commit
+  - hand_sequence
+  - all_done
+success_checker: all_done
+
+variants:
+  - id: left_first
+    weight: 1.0
+  - id: right_first
+    weight: 1.0

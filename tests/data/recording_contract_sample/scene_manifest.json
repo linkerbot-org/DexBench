@@ -1,0 +1,90 @@
+{
+  "boxes": {
+    "A": {
+      "actor_ids": [
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "cavity_local": {
+        "xmax": 0.09999999999999998,
+        "xmin": -0.09999999999999998,
+        "ymax": 0.07499999999999996,
+        "ymin": -0.07499999999999996,
+        "z_floor": 0.0,
+        "z_rim": 0.04999999999999993
+      },
+      "dynamic": false,
+      "floor_actor_ids": [
+        10
+      ],
+      "pose": [
+        0.647,
+        0.85,
+        0.967,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prim_path": "/World/Objects/CardboardBoxSmall20x5x5cm",
+      "z_exit_local": 0.04999999999999993
+    },
+    "B": {
+      "actor_ids": [
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "cavity_local": {
+        "xmax": 0.11250000000000004,
+        "xmin": -0.11250000000000004,
+        "ymax": 0.0625,
+        "ymin": -0.0625,
+        "z_floor": 0.0,
+        "z_rim": 0.1250000000000001
+      },
+      "dynamic": false,
+      "floor_actor_ids": [
+        15
+      ],
+      "pose": [
+        0.647,
+        0.4125,
+        0.967,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prim_path": "/World/Objects/CardboardBox12x12x24cm",
+      "z_exit_local": 0.1250000000000001
+    }
+  },
+  "objects": {
+    "ball_0": {
+      "actor_id": 0,
+      "body_index": 0,
+      "mass_kg": 0.057,
+      "prim_path": "/World/Objects/TennisBall0",
+      "radius_m": 0.0325
+    }
+  },
+  "palms": {
+    "right": {
+      "body_index": 1
+    }
+  },
+  "required_object_uids": [
+    "ball_0"
+  ],
+  "scene_manifest_schema": "evolabs.vtla_bench.scene_manifest.v0",
+  "table": {
+    "z_top_m": 0.9702
+  },
+  "variant_id": "side_by_side"
+}

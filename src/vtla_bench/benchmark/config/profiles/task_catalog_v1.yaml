@@ -1,0 +1,7 @@
+schema: evolabs.vtla_bench.task_catalog.v1
+suites:
+  O6-BBT:
+    scene_id: ball_box_white_tennis
+    title: 黄球抓取
+    order: 0
+    preview_id: ball_box_white_tennis

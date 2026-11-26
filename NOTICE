@@ -1,0 +1,70 @@
+VTLA Policy Check
+Copyright 2026 EvoLabs
+
+自有 checker、sandbox、reference、基础镜像服务脚本与 launcher，以及示例随机权重按 Apache License 2.0 提供；见 LICENSE。公开文档的许可见 docs/vtla-benchmark/public/LICENSE.md。
+
+本制品包含或改编下列第三方成果。第三方组件仍按各自许可提供；本 NOTICE 不改变其许可。
+
+OpenPI
+  Physical Intelligence
+  https://github.com/Physical-Intelligence/openpi
+  Apache License 2.0
+  src/vtla_policy_check/codec.py 的线格式与实现参考 OpenPI 的 msgpack_numpy.py；
+  EvoLabs 做了协议检查适配、禁止 object/pickle dtype 等修改。
+
+msgpack-numpy
+  Copyright (c) 2013-2022, Lev E. Givon.
+  All rights reserved.
+  https://github.com/lebedov/msgpack-numpy
+  BSD 3-Clause License
+  OpenPI 的 NumPy MessagePack 编解码亦基于该项目。以下为必须保留的许可声明：
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+  * Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+  * Neither the name of Lev E. Givon nor the names of any contributors may be
+    used to endorse or promote products derived from this software without
+    specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+LeRobot
+  Copyright 2024 The Hugging Face team. All rights reserved.
+  https://github.com/huggingface/lerobot
+  Apache License 2.0；其源码还带有自身 NOTICE/第三方归属，须一并保留。
+  r2/r3 构建对固定版本（LeRobot base 为 0.3.3，OpenPI base 为 git revision 0cf864870cf29f4738d3ade893e6fd13fbd7cdb5 / 0.1.0）
+  pyproject.toml 的推理依赖声明做了裁剪（包含移除推理运行不需要的 imageio[ffmpeg]、pynput、torchcodec、rerun-sdk 等），未改动模型算法；
+  修改位置由 base-images/lerobot/lerobot-inference-r2.patch 与 base-images/openpi/lerobot-openpi-inference-r2.patch 明示，
+  且补丁在保留上游版权与 Apache-2.0 许可头的同时，直接向被修改的 pyproject.toml 插入了 Apache-2.0 第 4(b) 条变更声明（同步收录于 third-party-notices/lerobot-{0.1.0,0.3.3}/MODIFICATION-NOTICE.txt）。
+
+gym-aloha 0.1.1
+  https://pypi.org/project/gym-aloha/0.1.1/
+  Apache License 2.0
+  OpenPI r2/r3 仅将其 pyproject.toml 中 imageio[ffmpeg] 声明改为 imageio，
+  去除推理剖面不需要的 FFmpeg 传递依赖；未改动环境算法。
+  修改位置见 base-images/openpi/gym-aloha-inference-r2.patch，补丁直接向被修改的 pyproject.toml 插入了 Apache-2.0 第 4(b) 条变更声明（同步收录于 third-party-notices/gym-aloha-0.1.1/MODIFICATION-NOTICE.txt）。
+
+SmolVLM2 processor
+  HuggingFaceTB/SmolVLM2-500M-Video-Instruct
+  https://huggingface.co/HuggingFaceTB/SmolVLM2-500M-Video-Instruct
+  Apache License 2.0
+  LeRobot base 仅固定 processor/config/tokenizer 小文件，不包含其预训练权重。
+
+PaliGemma tokenizer
+  r2 OpenPI base/example 不分发 PaliGemma tokenizer。构建方须自行从官方渠道
+  获取、接受适用的 Gemma Terms，并在衍生镜像中提供通过服务固定 SHA256 校验的文件。

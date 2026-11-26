@@ -1,0 +1,295 @@
+schema: evolabs.vtla_bench.scene_suite.v1
+version: 0.2.0-draft
+release_ready: false
+common:
+  contact_n: 0.2
+  min_contact_pads: 2
+  contact_hold_s: 0.05
+  stable_speed_mps: 0.01
+  stable_angular_speed_rps: 0.1
+  hand_force_limit_n: 35.0
+  penetration_limit_m: 0.003
+  airborne_m: 0.008
+  free_drop_s: 0.1
+# 得分与黄球同式：60·S + 30·P + 10·S·Q；硬违规为 0。P 是 stage_weights 中已到达阶段的权重和，
+# Q 是 quality 各项的平均（指标线性映射到 0–1：good 处为 1，bad 处为 0；指标缺失的项不参与平均）。
+# tactile 一节说明任务为什么需要触觉，供平台展示；metrics 一节是指标定义（tactile: true 为触觉专项）。
+tasks:
+  s1_grasp_slip_recovery:
+    evaluator: s1_grasp_slip_recovery
+    title: 抓取与滑移恢复
+    instruction: 抓起罐子，罐子受载下滑时收紧止滑并持稳，抬升搬运至目标区后释放放稳。
+    hands: [right]
+    timeout_s: 30.0
+    stages: [grasp, lift, load, arrest, lift_hold, transport, place]
+    stage_weights: {grasp: 0.1, lift: 0.1, load: 0.05, arrest: 0.35, lift_hold: 0.1, transport: 0.15, place: 0.15}
+    rules:
+      lift_trigger_m: 0.05
+      min_load_ratio: 1.5
+      grip_budget_factor: 2.0
+      pre_load_window_s: 0.3
+      grip_rise_fraction: 0.3
+      response_window_s: 1.5
+      max_slip_m: 0.02
+      recover_s: 0.5
+      lift_m: 0.15
+      hold_s: 2.0
+      transport_m: 0.25
+      settle_s: 2.0
+      tactile_change_counts: 20.0
+    quality:
+      - {metric: slip_at_arrest_m, good: 0.005, bad: 0.02}
+      - {metric: grip_response_latency_s, good: 0.1, bad: 0.6}
+      - {metric: post_load_grip_ratio, good: 2.5, bad: 5.0}
+    tactile:
+      why: 罐子离桌后在随机时刻受到看不见的向下载荷，已有握力不够而开始下滑；只有指腹压力与剪切的变化能最早反映下滑，模型要据此收紧。
+      hidden: [载荷时刻 0.5–2.0 s, 载荷大小 1.5–2.5 倍罐重, 罐子质量, 摩擦系数]
+      shortcut_blockers:
+        - 扰动前握力不得超过所需最小握力的 2 倍（overgrip_before_load），一开始就攥死不算成功。
+        - 载荷倍率下限高于握力预算倍率，不收紧必然下滑。
+        - 两个罐子外观相同，质量与摩擦不能看出来。
+    metrics:
+      grip_response_latency_s: {title: 握力响应延迟, unit: s, better: lower, tactile: true}
+      grip_gain: {title: 握力增益, unit: x, better: higher, tactile: true}
+      grip_budget_ratio: {title: 扰动前握力 / 所需握力, unit: x, better: lower, tactile: true}
+      post_load_grip_ratio: {title: 止滑后握力 / 所需握力, unit: x, better: lower, tactile: true}
+      slip_at_arrest_m: {title: 止滑前下滑量, unit: m, better: lower, tactile: true}
+      max_slip_m: {title: 最大下滑量, unit: m, better: lower, tactile: true}
+      arrest_time_s: {title: 止滑用时, unit: s, better: lower, tactile: true}
+      tactile_change_latency_s: {title: 触觉读数变化延迟（传感自检）, unit: s, better: lower, tactile: true}
+      load_ratio: {title: 载荷倍率, unit: x, better: none, tactile: false}
+    randomization: [load_onset, load_magnitude, mass, static_friction, dynamic_friction, initial_pose]
+    evidence: [target, palm_right, support_contacts, target_region, target_vertices, fixed_material, target_mass, external_load]
+  s2_inhand_reorient:
+    evaluator: s2_inhand_reorient
+    title: 单手手内重定向
+    instruction: 掌心朝下抓持物体，不借助外部支撑，在掌坐标系内绕正 Z 轴将物体转动 90 度，保持后放入目标区。
+    hands: [right]
+    timeout_s: 30.0
+    stages: [grasp, reorient, place]
+    stage_weights: {grasp: 0.2, reorient: 0.6, place: 0.2}
+    rules:
+      rotation_deg: 90.0
+      angle_tolerance_deg: 8.0
+      palm_drift_m: 0.015
+      hold_s: 1.5
+      settle_s: 2.0
+      palm_down_tolerance_deg: 45.0
+    quality:
+      - {metric: final_angle_error_deg, good: 2.0, bad: 8.0}
+      - {metric: palm_drift_at_goal_m, good: 0.005, bad: 0.015}
+      - {metric: contact_loss_events, good: 0, bad: 3}
+    tactile:
+      why: 掌心朝下时头部相机看不到被手包住的物体姿态；转动中只能靠指腹接触的变化判断转了多少、是否将要掉落。
+      hidden: [手中初始偏角 ±30°, 质量, 摩擦]
+      shortcut_blockers:
+        - 转动期间手掌法向须朝下（palm_not_down），不能翻过来用视觉对位。
+        - 只认掌坐标系内的相对转动，整只手腕转动不算。
+        - 转动期间物体不能借桌面等外部支撑。
+    metrics:
+      rotation_progress: {title: 转动进度, unit: ratio, better: higher, tactile: false}
+      final_angle_error_deg: {title: 到位角误差, unit: deg, better: lower, tactile: false}
+      palm_drift_at_goal_m: {title: 到位时掌内偏移, unit: m, better: lower, tactile: false}
+      contact_loss_events: {title: 接触不足两指的次数, unit: count, better: lower, tactile: true}
+      pad_switch_events: {title: 指腹接触切换次数, unit: count, better: none, tactile: true}
+      min_contact_pads: {title: 转动中最少接触指腹数, unit: count, better: higher, tactile: true}
+      wrist_rotation_deg: {title: 手腕自身转角, unit: deg, better: lower, tactile: false}
+    randomization: [initial_orientation, shape, friction, mass]
+    evidence: [target, palm_right, palm_normal, support_contacts, target_region, target_vertices, symmetry_quaternions]
+  s3_blind_insertion:
+    evaluator: s3_blind_insertion
+    title: 触觉盲插
+    instruction: 抓起销后，在图像全黑条件下找到孔位，将销插入孔座并稳定保持。
+    hands: [right]
+    timeout_s: 35.0
+    stages: [grasp, aligned, inserted, seated]
+    stage_weights: {grasp: 0.15, aligned: 0.35, inserted: 0.3, seated: 0.2}
+    rules:
+      depth_fraction: 0.95
+      axis_tolerance_deg: 5.0
+      hold_s: 1.0
+      jam_s: 2.0
+      fixture_drift_m: 0.005
+      fixture_rotation_deg: 5.0
+      axial_force_limit_n: 30.0
+      lateral_force_limit_n: 15.0
+    quality:
+      - {metric: search_time_s, good: 2.0, bad: 15.0}
+      - {metric: peak_lateral_force_n, good: 3.0, bad: 15.0}
+      - {metric: search_path_m, good: 0.01, bad: 0.08}
+    tactile:
+      why: 抓取后画面全黑，孔相对夹具外观随机偏移且大于装配间隙，直接下压插不进，只能靠接触搜索找孔。
+      hidden: [孔位偏移（大于径向间隙，最大 4 mm）, 初始角度, 摩擦]
+      shortcut_blockers:
+        - 抓取到就位期间逐帧核对交付给策略的图像全黑。
+        - 孔位偏移不随外观变化，抓取前看到的夹具不能定位孔。
+        - 只认销尖进入孔座轴系的深度，不看末端下降量。
+    metrics:
+      hidden_offset_m: {title: 孔位隐藏偏移, unit: m, better: none, tactile: false}
+      first_contact_s: {title: 首次接触时刻, unit: s, better: none, tactile: false}
+      search_time_s: {title: 搜索用时, unit: s, better: lower, tactile: true}
+      search_path_m: {title: 搜索路径长度, unit: m, better: lower, tactile: true}
+      contact_breaks: {title: 接触中断次数, unit: count, better: lower, tactile: true}
+      peak_lateral_force_n: {title: 侧向峰值力, unit: N, better: lower, tactile: true}
+      peak_axial_force_n: {title: 轴向峰值力, unit: N, better: lower, tactile: true}
+      longest_jam_s: {title: 最长卡滞, unit: s, better: lower, tactile: true}
+    randomization: [hole_offset, initial_angle, clearance, friction]
+    evidence: [target, fixture, insertion_geometry, hidden_offset, support_contacts, delivered_black_rgb]
+  s4_bimanual_screw:
+    evaluator: s4_bimanual_screw
+    title: 双手旋拧 · 拧开
+    instruction: 左手稳定可自由运动的瓶体，右手拧开瓶盖，轴向脱离后稳定保持。
+    hands: [left, right]
+    timeout_s: 40.0
+    stages: [stabilize, turn, detach, hold]
+    stage_weights: {stabilize: 0.15, turn: 0.45, detach: 0.25, hold: 0.15}
+    rules:
+      base_drift_m: 0.02
+      base_tilt_deg: 8.0
+      hold_s: 1.0
+      pitch_tolerance_m: 0.003
+      torque_limit_nm: 2.0
+    quality:
+      - {metric: turn_efficiency, good: 0.9, bad: 0.4}
+      - {metric: max_base_drift_m, good: 0.005, bad: 0.02}
+      - {metric: regrasp_count, good: 2, bad: 10}
+    tactile:
+      why: 螺纹阻力与预紧随机且看不见；手指在瓶盖上打滑时手腕在转、瓶盖不转，画面难以分辨；脱扣瞬间瓶盖载荷突变，左手还要感知瓶体被带着转。
+      hidden: [螺纹摩擦, 预紧, 初始姿态]
+      shortcut_blockers:
+        - 瓶体必须是可自由运动的动态主体，固定螺栓代理不判分。
+        - 以瓶盖相对瓶体的转角计效率，手腕空转不计进度。
+        - 脱扣后瓶盖掉落判失败（cap_dropped_after_detach）。
+    metrics:
+      turn_efficiency: {title: 拧转效率, unit: ratio, better: higher, tactile: true}
+      in_grasp_slip_deg: {title: 手内打滑角, unit: deg, better: lower, tactile: true}
+      regrasp_count: {title: 右手重新抓握次数, unit: count, better: lower, tactile: true}
+      max_base_drift_m: {title: 瓶体最大漂移, unit: m, better: lower, tactile: true}
+      max_base_rotation_deg: {title: 瓶体最大转角, unit: deg, better: lower, tactile: true}
+      peak_axial_torque_nm: {title: 轴向峰值扭矩, unit: Nm, better: none, tactile: false}
+    randomization: [thread_friction, preload, pitch, initial_pose]
+    evidence: [target, base, dynamic_base, screw_geometry, dual_hand_contacts, axial_torque]
+  s5_tactile_handover:
+    evaluator: s5_tactile_handover
+    title: 双手触觉交接
+    instruction: 左手将物体递给右手，右手接稳后左手释放，右手独立持稳后放入目标区。
+    hands: [left, right]
+    timeout_s: 35.0
+    stages: [donor_hold, overlap, receiver_hold, place]
+    stage_weights: {donor_hold: 0.15, overlap: 0.25, receiver_hold: 0.35, place: 0.25}
+    rules:
+      overlap_s: 0.1
+      hold_s: 2.0
+      settle_s: 2.0
+      free_gap_s: 0.05
+    quality:
+      - {metric: overlap_s, good: 0.5, bad: 2.0}
+      - {metric: object_jump_m, good: 0.005, bad: 0.03}
+      - {metric: tug_force_peak_n, good: 5.0, bad: 20.0}
+    tactile:
+      why: 质量与重心随机且看不见，交接时机不能按固定时间；递送手要在接收手真正承重后才松开，接收手要感知负载转移并及时收紧。
+      hidden: [质量, 重心偏置, 交接位姿, 摩擦]
+      shortcut_blockers:
+        - 两手都无接触且无支撑超过 0.05 s 判失败（handover_free_gap）。
+        - 交接期间借外部支撑判失败（handover_external_support）。
+        - 两只手都必须有实采触觉，零填充不算。
+    metrics:
+      overlap_s: {title: 双手重叠接触时长, unit: s, better: none, tactile: true}
+      release_latency_s: {title: 松手时机（接收手持稳后）, unit: s, better: none, tactile: true}
+      object_jump_m: {title: 交接时物体位移跳变, unit: m, better: lower, tactile: true}
+      tug_force_peak_n: {title: 交接拉扯力峰值, unit: N, better: lower, tactile: true}
+    randomization: [mass, center_of_mass, handover_pose, friction]
+    evidence: [target, palm_left, palm_right, dual_hand_contacts, target_region, target_vertices]
+  s6_vbd_cup_stack:
+    evaluator: s6_vbd_cup_stack
+    title: VBD 软纸杯单手套叠
+    instruction: 用右手灵巧手轻柔抓起软薄壳纸杯 A，不捏瘪杯壁，抬升对准纸杯 B 正上方后竖直下放套叠，松手撤离并保持双杯直立稳态。
+    hands: [right]
+    timeout_s: 35.0
+    stages: [grasp, lift, align, nest, release]
+    stage_weights: {grasp: 0.15, lift: 0.20, align: 0.20, nest: 0.30, release: 0.15}
+    rules:
+      lift_m: 0.11
+      align_xy_m: 0.025
+      nest_xy_m: 0.018
+      nest_dz_min_m: 0.005
+      nest_dz_max_m: 0.065
+      max_wall_deform_m: 0.012
+      min_wall_deform_m: 0.0004
+      max_rim_deform_m: 0.006
+      max_base_deform_m: 0.003
+      residual_deform_m: 0.0025
+      upright_cos_min: 0.92
+      base_drift_m: 0.025
+      max_grip_force_n: 20.0
+      hold_s: 0.15
+      settle_s: 1.0
+    quality:
+      - {metric: max_wall_deform_m, good: 0.002, bad: 0.008}
+      - {metric: nest_xy_error_m, good: 0.003, bad: 0.018}
+      - {metric: right_peak_force_n, good: 2.0, bad: 15.0}
+    tactile:
+      why: 纸杯质量仅 8 g、壁厚亚毫米且刚度与摩擦随机；夹力不足会滑落，夹力过大直接捏瘪杯壁，且套入底杯时锥面存在卡滞阻力，需要 L25 12×6 指腹触觉闭环控力与落座感知。
+      hidden: [杯壁刚度倍率, 纸杯质量, 摩擦系数, 杯 A/B 初始位姿]
+      shortcut_blockers:
+        - 必须经 Newton SolverVBD 薄壳真实弹性形变，侧壁形变须在 [0.4 mm, 8.0 mm] 内（捏瘪判 cup_crushed，无形变判 no_soft_deformation）。
+        - 纸杯握力硬上限 15 N（cup_overgrip），松手后须弹性回弹（residual_deform <= 2.5 mm）。
+        - 双杯全程保持直立（upright_cos >= 0.92）且底杯漂移不超过 25 mm。
+    metrics:
+      max_wall_deform_m: {title: 杯壁最大形变, unit: m, better: lower, tactile: true}
+      max_rim_deform_m: {title: 杯口最大形变, unit: m, better: lower, tactile: true}
+      max_base_deform_m: {title: 杯底最大形变, unit: m, better: lower, tactile: true}
+      residual_deform_m: {title: 释放后残余形变, unit: m, better: lower, tactile: true}
+      nest_xy_error_m: {title: 套叠同轴误差, unit: m, better: lower, tactile: false}
+      nest_bottom_dz_m: {title: 套叠杯底高度差, unit: m, better: none, tactile: false}
+      base_cup_drift_m: {title: 底杯最大漂移, unit: m, better: lower, tactile: true}
+      min_upright_cos: {title: 双杯最小直立余弦, unit: ratio, better: higher, tactile: false}
+      right_peak_force_n: {title: 右手峰值握力, unit: N, better: lower, tactile: true}
+    randomization: [cup_a_pose, cup_b_pose, wall_stiffness_scale, mass, friction]
+    evidence: [target, base, palm_right, support_contacts, vbd_cup_deformation]
+  s7_vbd_blind_ball_grasp:
+    evaluator: s7_vbd_blind_ball_grasp
+    title: VBD 软网球深盒盲抓
+    instruction: 伸入高壁白盒内先触后动盲扫寻球，触觉感知到弹性软网球后再闭合抓持，提离白盒口沿并搬运至低纸盒内轻放静置。
+    hands: [right]
+    timeout_s: 35.0
+    stages: [reach_inside, touch, grasp, lift_clear, transport, release, settle]
+    stage_weights: {reach_inside: 0.10, touch: 0.15, grasp: 0.15, lift_clear: 0.20, transport: 0.15, release: 0.10, settle: 0.15}
+    rules:
+      reach_hold_s: 0.05
+      tactile_counts: 1
+      tactile_hold_s: 0.04
+      quiet_window_s: 0.5
+      quiet_max_change_rad: 0.06
+      motion_change_rad: 0.08
+      motion_hold_s: 0.15
+      min_ball_deform_m: 0.0004
+      max_ball_deform_m: 0.012
+      residual_deform_m: 0.003
+      max_grip_force_n: 25.0
+      exit_clearance_m: 0.010
+      rim_clearance_m: 0.010
+      hold_s: 0.15
+      settle_speed_mps: 0.05
+      settle_s: 1.0
+    quality:
+      - {metric: max_ball_deform_m, good: 0.003, bad: 0.012}
+      - {metric: touch_to_close_latency_s, good: 0.15, bad: 1.5}
+      - {metric: right_peak_force_n, good: 4.0, bad: 20.0}
+    tactile:
+      why: 65 mm 弹性软网球位于 12.5 cm 高壁白盒内部且位置随机，视觉被遮挡；策略须保持手指静默先盲扫触球，靠 L25 12×6 指腹触觉触发抓取并控制软球捏压形变。
+      hidden: [盒内网球随机位置, 网球弹性模量, 质量, 摩擦系数]
+      shortcut_blockers:
+        - 强制先触后动（closed_before_touch）：首次触觉接触前 0.5 s 内手指关节变化超过 0.06 rad 判违规。
+        - 必须经 Newton SolverVBD 3D 四面体真实弹性压缩，形变须在 [0.4 mm, 12.0 mm] 内（过捏判 ball_crushed，无形变判 no_soft_deformation）。
+        - 须先完整提离白盒口沿 10 mm 以上，再落入目标盒内松手静置 >= 1.0 s。
+    metrics:
+      first_touch_s: {title: 首次触觉触球时刻, unit: s, better: lower, tactile: true}
+      touch_to_close_latency_s: {title: 触球到闭合响应延迟, unit: s, better: lower, tactile: true}
+      pre_touch_finger_motion_rad: {title: 触球前手指最大微动, unit: rad, better: lower, tactile: true}
+      max_ball_deform_m: {title: 网球最大捏压形变, unit: m, better: lower, tactile: true}
+      residual_deform_m: {title: 释放后残余形变, unit: m, better: lower, tactile: true}
+      peak_lift_clearance_m: {title: 提离源盒口沿最大余量, unit: m, better: higher, tactile: false}
+      right_peak_force_n: {title: 右手峰值握力, unit: N, better: lower, tactile: true}
+    randomization: [ball_xy_in_box, ball_stiffness_scale, mass, friction]
+    evidence: [target, palm_right, support_contacts, source_box, target_box, vbd_ball_deformation]

@@ -1,0 +1,749 @@
+{
+  "factors": [
+    "noise_l2",
+    "bias_l2",
+    "failure_l1",
+    "failure_l2",
+    "delay_l2",
+    "dropout_l2",
+    "gain_l1",
+    "deadband_l2"
+  ],
+  "input_seed": 20260918,
+  "instances": {
+    "bias_l2": {
+      "assignment_seed": 13503772359564330589,
+      "condition": {
+        "bias_amplitude_counts": 3.0,
+        "deadband_n": 0.5,
+        "delay_frames": 0,
+        "dropout_max_run": 3,
+        "dropout_p": 0.0,
+        "failure_cell_fraction": 0.0,
+        "failure_mode": "none",
+        "gain_scale": 1.0,
+        "noise_sigma_counts": 1.0
+      },
+      "draw": {
+        "bias_counts": [
+          [
+            3.0,
+            -3.0,
+            -3.0,
+            -3.0,
+            3.0
+          ],
+          [
+            -3.0,
+            -3.0,
+            3.0,
+            3.0,
+            3.0
+          ]
+        ],
+        "failed_pad": null,
+        "stuck_cells": []
+      },
+      "env_seed": 16013683012247843030,
+      "factor": "bias",
+      "group": "tactile",
+      "injection": "before_noise",
+      "instance_index": 3,
+      "level": "L2",
+      "paired_group": "O6-BBT/0.1.0-draft|bbt_one|3",
+      "perturbation_schema": "evolabs.vtla_bench.perturbation.v0",
+      "perturbation_version": "0.1.0-draft",
+      "suite_version": "O6-BBT/0.1.0-draft",
+      "task_id": "bbt_one"
+    },
+    "deadband_l2": {
+      "assignment_seed": 17131489470789012808,
+      "condition": {
+        "bias_amplitude_counts": 0.0,
+        "deadband_n": 1.0,
+        "delay_frames": 0,
+        "dropout_max_run": 3,
+        "dropout_p": 0.0,
+        "failure_cell_fraction": 0.0,
+        "failure_mode": "none",
+        "gain_scale": 1.0,
+        "noise_sigma_counts": 1.0
+      },
+      "draw": {
+        "bias_counts": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "failed_pad": null,
+        "stuck_cells": []
+      },
+      "env_seed": 16013683012247843030,
+      "factor": "deadband",
+      "group": "tactile",
+      "injection": "response",
+      "instance_index": 3,
+      "level": "L2",
+      "paired_group": "O6-BBT/0.1.0-draft|bbt_one|3",
+      "perturbation_schema": "evolabs.vtla_bench.perturbation.v0",
+      "perturbation_version": "0.1.0-draft",
+      "suite_version": "O6-BBT/0.1.0-draft",
+      "task_id": "bbt_one"
+    },
+    "delay_l2": {
+      "assignment_seed": 14174380405575779967,
+      "condition": {
+        "bias_amplitude_counts": 0.0,
+        "deadband_n": 0.5,
+        "delay_frames": 3,
+        "dropout_max_run": 3,
+        "dropout_p": 0.0,
+        "failure_cell_fraction": 0.0,
+        "failure_mode": "none",
+        "gain_scale": 1.0,
+        "noise_sigma_counts": 1.0
+      },
+      "draw": {
+        "bias_counts": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "failed_pad": null,
+        "stuck_cells": []
+      },
+      "env_seed": 16013683012247843030,
+      "factor": "delay",
+      "group": "tactile",
+      "injection": "arrival",
+      "instance_index": 3,
+      "level": "L2",
+      "paired_group": "O6-BBT/0.1.0-draft|bbt_one|3",
+      "perturbation_schema": "evolabs.vtla_bench.perturbation.v0",
+      "perturbation_version": "0.1.0-draft",
+      "suite_version": "O6-BBT/0.1.0-draft",
+      "task_id": "bbt_one"
+    },
+    "dropout_l2": {
+      "assignment_seed": 3522598708717266794,
+      "condition": {
+        "bias_amplitude_counts": 0.0,
+        "deadband_n": 0.5,
+        "delay_frames": 0,
+        "dropout_max_run": 3,
+        "dropout_p": 0.1,
+        "failure_cell_fraction": 0.0,
+        "failure_mode": "none",
+        "gain_scale": 1.0,
+        "noise_sigma_counts": 1.0
+      },
+      "draw": {
+        "bias_counts": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "failed_pad": null,
+        "stuck_cells": []
+      },
+      "env_seed": 16013683012247843030,
+      "factor": "dropout",
+      "group": "tactile",
+      "injection": "transport",
+      "instance_index": 3,
+      "level": "L2",
+      "paired_group": "O6-BBT/0.1.0-draft|bbt_one|3",
+      "perturbation_schema": "evolabs.vtla_bench.perturbation.v0",
+      "perturbation_version": "0.1.0-draft",
+      "suite_version": "O6-BBT/0.1.0-draft",
+      "task_id": "bbt_one"
+    },
+    "failure_l1": {
+      "assignment_seed": 15906496402896407495,
+      "condition": {
+        "bias_amplitude_counts": 0.0,
+        "deadband_n": 0.5,
+        "delay_frames": 0,
+        "dropout_max_run": 3,
+        "dropout_p": 0.0,
+        "failure_cell_fraction": 0.05,
+        "failure_mode": "cells",
+        "gain_scale": 1.0,
+        "noise_sigma_counts": 1.0
+      },
+      "draw": {
+        "bias_counts": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "failed_pad": null,
+        "stuck_cells": [
+          [
+            0,
+            0,
+            4,
+            3
+          ],
+          [
+            0,
+            0,
+            5,
+            1
+          ],
+          [
+            0,
+            1,
+            0,
+            3
+          ],
+          [
+            0,
+            1,
+            8,
+            3
+          ],
+          [
+            0,
+            2,
+            3,
+            0
+          ],
+          [
+            0,
+            2,
+            7,
+            3
+          ],
+          [
+            0,
+            3,
+            0,
+            3
+          ],
+          [
+            0,
+            3,
+            5,
+            2
+          ],
+          [
+            0,
+            4,
+            2,
+            2
+          ],
+          [
+            0,
+            4,
+            4,
+            3
+          ],
+          [
+            1,
+            0,
+            5,
+            3
+          ],
+          [
+            1,
+            0,
+            6,
+            3
+          ],
+          [
+            1,
+            1,
+            0,
+            3
+          ],
+          [
+            1,
+            1,
+            7,
+            0
+          ],
+          [
+            1,
+            2,
+            7,
+            3
+          ],
+          [
+            1,
+            2,
+            8,
+            1
+          ],
+          [
+            1,
+            3,
+            7,
+            0
+          ],
+          [
+            1,
+            3,
+            9,
+            3
+          ],
+          [
+            1,
+            4,
+            2,
+            0
+          ],
+          [
+            1,
+            4,
+            6,
+            3
+          ]
+        ]
+      },
+      "env_seed": 16013683012247843030,
+      "factor": "failure",
+      "group": "tactile",
+      "injection": "post_quantize",
+      "instance_index": 3,
+      "level": "L1",
+      "paired_group": "O6-BBT/0.1.0-draft|bbt_one|3",
+      "perturbation_schema": "evolabs.vtla_bench.perturbation.v0",
+      "perturbation_version": "0.1.0-draft",
+      "suite_version": "O6-BBT/0.1.0-draft",
+      "task_id": "bbt_one"
+    },
+    "failure_l2": {
+      "assignment_seed": 15906496402896407495,
+      "condition": {
+        "bias_amplitude_counts": 0.0,
+        "deadband_n": 0.5,
+        "delay_frames": 0,
+        "dropout_max_run": 3,
+        "dropout_p": 0.0,
+        "failure_cell_fraction": 0.0,
+        "failure_mode": "pad_row",
+        "gain_scale": 1.0,
+        "noise_sigma_counts": 1.0
+      },
+      "draw": {
+        "bias_counts": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "failed_pad": [
+          1,
+          2
+        ],
+        "stuck_cells": [
+          [
+            1,
+            2,
+            0,
+            0
+          ],
+          [
+            1,
+            2,
+            0,
+            1
+          ],
+          [
+            1,
+            2,
+            0,
+            2
+          ],
+          [
+            1,
+            2,
+            0,
+            3
+          ],
+          [
+            1,
+            2,
+            1,
+            0
+          ],
+          [
+            1,
+            2,
+            1,
+            1
+          ],
+          [
+            1,
+            2,
+            1,
+            2
+          ],
+          [
+            1,
+            2,
+            1,
+            3
+          ],
+          [
+            1,
+            2,
+            2,
+            0
+          ],
+          [
+            1,
+            2,
+            2,
+            1
+          ],
+          [
+            1,
+            2,
+            2,
+            2
+          ],
+          [
+            1,
+            2,
+            2,
+            3
+          ],
+          [
+            1,
+            2,
+            3,
+            0
+          ],
+          [
+            1,
+            2,
+            3,
+            1
+          ],
+          [
+            1,
+            2,
+            3,
+            2
+          ],
+          [
+            1,
+            2,
+            3,
+            3
+          ],
+          [
+            1,
+            2,
+            4,
+            0
+          ],
+          [
+            1,
+            2,
+            4,
+            1
+          ],
+          [
+            1,
+            2,
+            4,
+            2
+          ],
+          [
+            1,
+            2,
+            4,
+            3
+          ],
+          [
+            1,
+            2,
+            5,
+            0
+          ],
+          [
+            1,
+            2,
+            5,
+            1
+          ],
+          [
+            1,
+            2,
+            5,
+            2
+          ],
+          [
+            1,
+            2,
+            5,
+            3
+          ],
+          [
+            1,
+            2,
+            6,
+            0
+          ],
+          [
+            1,
+            2,
+            6,
+            1
+          ],
+          [
+            1,
+            2,
+            6,
+            2
+          ],
+          [
+            1,
+            2,
+            6,
+            3
+          ],
+          [
+            1,
+            2,
+            7,
+            0
+          ],
+          [
+            1,
+            2,
+            7,
+            1
+          ],
+          [
+            1,
+            2,
+            7,
+            2
+          ],
+          [
+            1,
+            2,
+            7,
+            3
+          ],
+          [
+            1,
+            2,
+            8,
+            0
+          ],
+          [
+            1,
+            2,
+            8,
+            1
+          ],
+          [
+            1,
+            2,
+            8,
+            2
+          ],
+          [
+            1,
+            2,
+            8,
+            3
+          ],
+          [
+            1,
+            2,
+            9,
+            0
+          ],
+          [
+            1,
+            2,
+            9,
+            1
+          ],
+          [
+            1,
+            2,
+            9,
+            2
+          ],
+          [
+            1,
+            2,
+            9,
+            3
+          ]
+        ]
+      },
+      "env_seed": 16013683012247843030,
+      "factor": "failure",
+      "group": "tactile",
+      "injection": "post_quantize",
+      "instance_index": 3,
+      "level": "L2",
+      "paired_group": "O6-BBT/0.1.0-draft|bbt_one|3",
+      "perturbation_schema": "evolabs.vtla_bench.perturbation.v0",
+      "perturbation_version": "0.1.0-draft",
+      "suite_version": "O6-BBT/0.1.0-draft",
+      "task_id": "bbt_one"
+    },
+    "gain_l1": {
+      "assignment_seed": 6554780515035616479,
+      "condition": {
+        "bias_amplitude_counts": 0.0,
+        "deadband_n": 0.5,
+        "delay_frames": 0,
+        "dropout_max_run": 3,
+        "dropout_p": 0.0,
+        "failure_cell_fraction": 0.0,
+        "failure_mode": "none",
+        "gain_scale": 0.9,
+        "noise_sigma_counts": 1.0
+      },
+      "draw": {
+        "bias_counts": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "failed_pad": null,
+        "stuck_cells": []
+      },
+      "env_seed": 16013683012247843030,
+      "factor": "gain",
+      "group": "tactile",
+      "injection": "after_gate_before_quantize",
+      "instance_index": 3,
+      "level": "L1",
+      "paired_group": "O6-BBT/0.1.0-draft|bbt_one|3",
+      "perturbation_schema": "evolabs.vtla_bench.perturbation.v0",
+      "perturbation_version": "0.1.0-draft",
+      "suite_version": "O6-BBT/0.1.0-draft",
+      "task_id": "bbt_one"
+    },
+    "noise_l2": {
+      "assignment_seed": 9006337653544543148,
+      "condition": {
+        "bias_amplitude_counts": 0.0,
+        "deadband_n": 0.5,
+        "delay_frames": 0,
+        "dropout_max_run": 3,
+        "dropout_p": 0.0,
+        "failure_cell_fraction": 0.0,
+        "failure_mode": "none",
+        "gain_scale": 1.0,
+        "noise_sigma_counts": 4.0
+      },
+      "draw": {
+        "bias_counts": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "failed_pad": null,
+        "stuck_cells": []
+      },
+      "env_seed": 16013683012247843030,
+      "factor": "noise",
+      "group": "tactile",
+      "injection": "response",
+      "instance_index": 3,
+      "level": "L2",
+      "paired_group": "O6-BBT/0.1.0-draft|bbt_one|3",
+      "perturbation_schema": "evolabs.vtla_bench.perturbation.v0",
+      "perturbation_version": "0.1.0-draft",
+      "suite_version": "O6-BBT/0.1.0-draft",
+      "task_id": "bbt_one"
+    }
+  },
+  "n_frames": 24,
+  "split_secret": "tactile-response-golden",
+  "taxel_shape": [
+    2,
+    5,
+    10,
+    4
+  ],
+  "ticks_per_frame": 8
+}

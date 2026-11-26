@@ -1,1 +1,87 @@
-# vtla-bench
+# VTLA-Bench: Bimanual Dexterous Visuo-Tactile-Language-Action Benchmark
+
+[![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
+[![Dataset](https://img.shields.io/badge/Dataset-ModelScope-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+[![License: Apache-2.0](https://img.shields.io/badge/Code%20License-Apache%202.0-blue.svg)](LICENSE)
+[![Docs: CC-BY-4.0](https://img.shields.io/badge/Docs%20License-CC--BY--4.0-lightgrey.svg)](docs/LICENSE.md)
+
+**VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing on **ROKAE AR5-08** dual 7-DoF arms and **LinkerHand L20** dual 16-DoF dexterous hands (**46-DoF** total action/state space, **5 × 12 × 6** bilateral fingertip tactile arrays, and **3** RGB cameras).
+
+- **Live Blind-Evaluation Arena**: https://bench.luban.tech
+- **Official Training Dataset (350 demos, S1–S7)**: https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset
+- **中文参赛与协议文档**: [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
+
+---
+
+## Seven-Scene Benchmark Suite (`S1–S7`)
+
+Every submission is blindly evaluated across **35 hidden episodes** (5 randomized seeds per task) in an offline, read-only container sandbox with zero privileged truth exposed at inference time.
+
+| ID | Task | Core Challenge | Primary Modality Dependency |
+|---|---|---|---|
+| **S1** | `s1_grasp_slip_recovery` | Gentle can grasp + arrest sudden downward load impulse | Slip detection & force regulation |
+| **S2** | `s2_inhand_reorient` | In-hand `+90°` cylindrical reorientation without drop | Multi-finger contact gaiting |
+| **S3** | `s3_blind_insertion` | Peg-in-hole insertion under full camera blackout | Pure tactile + proprioceptive localization |
+| **S4** | `s4_bimanual_screw` | Bimanual bottle-cap unscrewing with coordinated torque | Bilateral shear & wrist-finger coordination |
+| **S5** | `s5_tactile_handover` | Mid-air bimanual baton handover triggered by contact | Load-transfer tactile timing |
+| **S6** | `s6_vbd_cup_stack` | Nesting deformable thin-shell paper cups (Newton VBD) | Delicate grasp force without crushing |
+| **S7** | `s7_vbd_blind_ball_grasp` | Blind grasping a soft therapy ball from an opaque bin (VBD) | Blind tactile search & compliance |
+
+### Scoring Rule (`seven-scene-0.3.1`)
+Each episode is scored on `[0, 100]`:
+- **Base Progress (`0–30`)**: Continuous stage progress `30 × P`.
+- **Completion (`+60`)**: Awarded when all task success predicates hold without safety or protocol violations.
+- **Quality (`+10`)**: Smoothness, force margin, and compliance quality on passing episodes.
+- **Violation Grading**: Any sustained safety (`>50ms` force/penetration limit) or protocol violation forfeits completion & quality points and applies a `0.5×` (single category) or `0.25×` (both) multiplier to progress.
+
+---
+
+## Repository Structure
+
+```text
+├── starter/                   # Minimal evolabs.vtla.policy.v1 WebSocket starter & protocol verifier
+│   ├── Dockerfile
+│   ├── server.py
+│   ├── ar508_l20_bimanual.v1.json
+│   └── verify_policy_protocol.py
+├── baselines/                 # Official 2×2 baseline models (ACT & SmolVLA, Vision vs. Touch)
+│   ├── README.md
+│   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
+│   └── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
+├── src/vtla_bench/benchmark/  # Public scoring rules, S1–S7 YAML specs, judge & evidence modules
+├── tests/                     # Pytest suite for public scoring rules & golden fixtures
+├── docs/                      # Public Chinese specification, quickstart & agentic policy guide
+├── LICENSE                    # Apache License 2.0
+└── NOTICE                     # Copyright & third-party attributions (OpenPI, msgpack-numpy, LeRobot, SmolVLM2)
+```
+
+---
+
+## Quickstart
+
+### 1. Install `vtla-bench` Scoring Library
+```bash
+pip install -e ".[test,protocol]"
+pytest
+```
+
+### 2. Run & Verify the Starter Policy Container
+```bash
+docker build -t vtla-starter:v1 -f starter/Dockerfile starter/
+docker run --rm -d --name vtla-starter --network none --read-only --tmpfs /tmp \
+  -p 8000:8000 vtla-starter:v1
+
+python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tactile
+docker rm -f vtla-starter
+```
+
+### 3. Train & Submit an Official Baseline
+See [baselines/README.md](baselines/README.md) for ModelScope dataset download, `ACT-Touch` / `ACT-Vision` / `SmolVLA-Touch` / `SmolVLA-Vision` training commands, and container submission to https://bench.luban.tech.
+
+---
+
+## License & Attribution
+
+- **Code** (`starter/`, `baselines/`, `src/`, `tests/`): [Apache License 2.0](LICENSE) (`Copyright 2026 EvoLabs`).
+- **Public Documentation** (`docs/`): [CC-BY-4.0](docs/LICENSE.md).
+- **Third-Party Notices**: See [NOTICE](NOTICE) for attributions to OpenPI (Apache-2.0), `msgpack-numpy` (BSD-3-Clause), LeRobot (Apache-2.0), and SmolVLM2 (Apache-2.0).

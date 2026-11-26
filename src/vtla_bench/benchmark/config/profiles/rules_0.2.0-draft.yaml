@@ -1,0 +1,148 @@
+# 判定规则包 rules 0.2.0-draft
+#
+# 交付计划 delivery-plan-v1-2026-09-08.md §4（checker 词表）、§4.4（硬门槛）、§5（计分）。
+# 所有数值都是**候选值**，须经 §12 自验证后才能冻结为发布口径；改这里的数字等于改判据，
+# 必须同步改 rule_version，否则历史 report 与新 report 会被误认为可比。
+#
+# 时长一律以秒定义；judge 按 ceil(tau/dt) 换算成物理步数，所以同一份规则在 240 Hz 与
+# 60 Hz 的 runtime profile 下含义一致。
+
+rule_schema: evolabs.vtla_bench.rules.v0
+rule_version: 0.2.0-draft
+
+# 接触滞回：每个 (pad, object) 对独立判定，避免噪声让接触状态高频抖动。
+contact:
+  activate_force_n: 0.05
+  activate_hold_s: 0.025
+  deactivate_force_n: 0.025
+  deactivate_hold_s: 0.050
+  # 同一对 actor 的接触活跃区间，间隔小于该值即合并成一个接触事件。
+  event_merge_gap_s: 0.05
+  # 落盒冲量只积分事件开头这段时间，避免把长时间静置的支撑力算成冲击。
+  impact_window_s: 0.10
+
+geometry:
+  # InsideBall 的容差：全体包含判据，不是只看质心。
+  inside_epsilon_m: 0.002
+  # 投影落点判据在内腔基础上再内缩这么多。
+  footprint_inset_m: 0.002
+
+checkers:
+  reach_inside:
+    hold_s: 0.05
+  caged:
+    min_pads: 2
+    hold_s: 0.20
+  held:
+    min_pads: 2
+    window_s: 0.20
+    # 掌系球心在窗口内的最大两点距离；只看相对位移，不写死抓型。
+    max_palm_drift_m: 0.015
+  lift_clear:
+    exit_clearance_m: 0.01
+    support_force_n: 0.025
+    hold_s: 0.20
+    min_lift_m: 0.05
+  above_target:
+    rim_clearance_m: 0.01
+    hold_s: 0.10
+  deposited:
+    floor_gap_m: 0.005
+    max_speed_mps: 0.05
+    hold_s: 0.10
+  release_in:
+    residual_force_n: 0.025
+    hold_s: 0.10
+    max_rim_overshoot_m: 0.02
+    held_lookback_s: 0.20
+  settled_in:
+    max_speed_mps: 0.05
+    max_angular_speed_radps: 1.0
+    hold_s: 0.50
+  retreat:
+    clearance_m: 0.02
+    hold_s: 0.20
+  commit:
+    max_box_shift_m: 0.02
+    max_box_tilt_deg: 10.0
+  all_done:
+    retreat_hold_s: 1.0
+  force_budget:
+    hold_s: 0.05
+  gentle_release:
+    max_height_m: 0.04
+    max_speed_mps: 0.15
+    max_impulse_ns: 0.06
+  retain_challenge:
+    pre_hold_s: 0.5
+    post_window_s: 1.0
+    max_drift_m: 0.02
+
+attempts:
+  # LiftClear 到 Deposited 之间，与全部合法手接触断开超过该时长记失持。
+  slip_break_s: 0.10
+
+hard_violations:
+  penetration:
+    depth_m: 0.005
+    hold_s: 0.025
+    spike_m: 0.010
+  self_penetration:
+    depth_m: 0.005
+    hold_s: 0.025
+    spike_m: 0.010
+  object_force:
+    force_n: 30.0
+    hold_s: 0.05
+    spike_n: 60.0
+  forbidden_collision:
+    impulse_ns: 0.02
+    force_n: 5.0
+    hold_s: 0.05
+  # 指腹碰盒壁是允许的，但有限额。
+  pad_wall_contact:
+    force_n: 10.0
+    hold_s: 0.05
+    impulse_ns: 0.10
+  box_destroyed:
+    shift_m: 0.05
+    tilt_deg: 20.0
+  box_disturbed:
+    shift_m: 0.02
+    tilt_deg: 10.0
+  out_of_bounds:
+    below_table_m: 0.05
+  timeout_s: 480.0
+
+# G 不是二值：证据不足的集只能进诊断板。
+safety_coverage:
+  unknown_actor_force_n: 0.5
+  unknown_actor_max_fraction: 0.001
+
+scoring:
+  milestone_weights:
+    touch: 0.05
+    lift_clear: 0.25
+    above_target: 0.10
+    release_in: 0.15
+    settled_in: 0.15
+    commit: 0.30
+  pending_touch_weight: 0.05
+  weights:
+    success: 0.60
+    progress: 0.30
+    quality: 0.10
+  # q(x; good, bad) = clip((bad - x) / (bad - good), 0, 1)，规则冻结，不按各模型 oracle 归一。
+  quality:
+    force_p95:
+      good: 8.0
+      bad: 20.0
+    release_height:
+      good: 0.01
+      bad: 0.06
+    release_speed:
+      good: 0.05
+      bad: 0.30
+    impact_impulse:
+      good: 0.02
+      bad: 0.08

@@ -1,0 +1,52 @@
+# O6-BBT / 子榜 C：同一物理局面，按指令改变取球数量。第二阶段任务，alpha 不发布。
+#
+# 两条配对指令共用同一个物理实例，配对成功率 mean(S(scene, L_a) * S(scene, L_b))
+# 才是这个任务的主指标：只会"全都拿走"的策略在配对上拿不到分。
+
+task_schema: evolabs.vtla_bench.task.v0
+task_id: bbt_count
+suite: O6-BBT
+suite_version: 0.1.0-alpha
+board: C
+release_ready: false
+
+instruction: 只取一个球放进接收盒，另一个留在原来的盒子里。
+language_variants:
+  - 只取一个球放进接收盒，另一个留在原来的盒子里。
+  - 把两个球逐个都取出来，放进接收盒。
+
+profiles:
+  rules: 0.2.0-draft
+  runtime: lab_240_30
+  sensor: o6_tactile_v0
+  scene: ar508_o6_bbt_v0
+
+# 由指令决定；spec 解析时按 language_variant 覆盖。默认取配对里的"只取一个"。
+required_objects: 1
+paired_instruction_objects: [1, 2]
+allowed_hands: [right]
+source_box: A
+target_box: B
+timeout_s: 120.0
+
+checkers:
+  - reach_inside
+  - touch
+  - caged
+  - held
+  - lift_clear
+  - above_target
+  - deposited
+  - release_in
+  - settled_in
+  - retreat
+  - commit
+  - exact_count
+  - all_done
+success_checker: all_done
+
+variants:
+  - id: take_one
+    weight: 1.0
+  - id: take_two
+    weight: 1.0

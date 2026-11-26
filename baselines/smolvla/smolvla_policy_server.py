@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""VTLA-Bench Arena Policy Server (evolabs.vtla.policy.v1 + openPI msgpack_numpy WebSocket).
+
+Serves either:
+  - SmolVLA-Touch (46-DoF proprio + 3 RGB cameras + bilateral 12x6 L20 tactile history H=8)
+  - SmolVLA-Vision (46-DoF proprio + 3 RGB cameras, no tactile ablation)
+
+Conforms strictly to `sim_training.policy_protocol` (SCHEMA = evolabs.vtla.policy.v1):
+  - Binds 0.0.0.0:${VTLA_PORT:-8000}, compression=None, max_size=64 MiB
+  - Immediately sends binary msgpack metadata frame on connect (bit-identical every connection)
+  - Accepts msgpack observation frames, returns {"actions": (action_horizon, 46) float64}
+  - Runs fully offline under read-only rootfs, non-root UID 65532, /tmp writable.
+"""
+from __future__ import annotations
+
+import asyncio
+import functools
+import os
+import sys
+from collections import deque
+from pathlib import Path
+
+import msgpack
+import numpy as np
+import torch
+import torch.nn as nn
+import websockets
+from lerobot.configs.policies import PreTrainedConfig
+from lerobot.configs.types import FeatureType, NormalizationMode, PolicyFeature
+from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
+from safetensors.torch import load_file
+
+# ---- OpenPI-compatible msgpack_numpy codec (zero extra dependency) ----
+def _pack_array(obj):
+    if isinstance(obj, np.ndarray):
+        return {
+            b"__ndarray__": True,
+            b"data": obj.tobytes(),
+            b"dtype": obj.dtype.str,
+            b"shape": obj.shape,
+        }
+    if isinstance(obj, np.generic):
+        return {
+            b"__npgeneric__": True,
+            b"data": obj.item(),
+            b"dtype": obj.dtype.str,
+        }
+    return obj
+
+
+def _unpack_array(obj):
+    if b"__ndarray__" in obj:
+        return np.ndarray(buffer=obj[b"data"], dtype=np.dtype(obj[b"dtype"]), shape=obj[b"shape"])
+    if b"__npgeneric__" in obj:
+        return np.dtype(obj[b"dtype"]).type(obj[b"data"])
+    return obj
+
+
+packb = functools.partial(msgpack.packb, default=_pack_array, use_bin_type=True)
+unpackb = functools.partial(msgpack.unpackb, object_hook=_unpack_array, raw=False)
+
+# ---- Model definition (exact match to train_smolvla_touch.py) ----
+CAMERAS = ("head", "wrist_left", "wrist_right")
+ARENA_TO_TRAIN_CAM = {
+    "head_left": "head",
+    "wrist_left": "wrist_left",
+    "wrist_right": "wrist_right",
+}
+STATE_DIM = 46
+ACTION_DIM = 46
+TACTILE_LATENT = 32
+COMBINED_STATE_DIM = STATE_DIM + TACTILE_LATENT  # 78
+TACTILE_NORM_SCALE = 32.0  # Matches train_smolvla_touch.py (raw uint8 counts ~0..25)
+
+# Bilingual prompt normalization: SmolVLM2-500M action expert was trained on English task
+# prompts while the Arena sends Chinese task instructions from the scene catalog.
+_ZH_TO_EN_PROMPT_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        ("罐子", "止滑", "s1_grasp_slip_recovery"),
+        "Grasp the aluminum can gently without pre-shock over-gripping, arrest slip under sudden downward load impulse using tactile feedback, and place it stably on the target zone.",
+    ),
+    (
+        ("掌心", "重定向", "绕正 Z 轴", "90 度", "s2_inhand_reorient"),
+        "Reorient the grasped object +90 degrees about the palm Z axis with palm facing downward using multi-finger tactile gaiting and zero external support.",
+    ),
+    (
+        ("全黑", "孔位", "插入孔座", "s3_blind_insertion"),
+        "Under complete camera blackout, search the hidden millimeter bore offset via compliant tactile probing and stably seat the peg into the hole.",
+    ),
+    (
+        ("瓶盖", "拧开", "瓶体", "旋拧", "s4_bimanual_screw"),
+        "Stabilize the unfixed bottle with the left hand while unscrewing and retaining the bottle cap with dexterous right-hand strokes.",
+    ),
+    (
+        ("递给", "交接", "s5_tactile_handover"),
+        "Hand over the object from the left hand to the right hand in mid-air with continuous bilateral tactile contact overlap and zero drop.",
+    ),
+    (
+        ("杯", "套叠", "叠杯", "s6_vbd_cup_stack"),
+        "Stabilize the base deformable cup with the left hand while gently grasping, coaxially aligning, and nesting the upper deformable craft cup without crushing.",
+    ),
+    (
+        ("球", "盲抓", "不透明", "分拣", "s7_vbd_blind_ball_grasp"),
+        "Sweep inside the opaque bin without pre-closing fingers, gently grasp the deformable therapy ball upon tactile contact without crushing, and transfer it to the sorting tray.",
+    ),
+)
+
+
+def _normalize_prompt(prompt: str) -> str:
+    p = prompt.strip()
+    if not p:
+        return "Complete the manipulation task safely."
+    for keywords, en_prompt in _ZH_TO_EN_PROMPT_RULES:
+        if any(kw in p for kw in keywords):
+            return en_prompt
+    return p
+
+
+class TactileEncoder(nn.Module):
+    def __init__(self, history: int = 8, latent_dim: int = TACTILE_LATENT) -> None:
+        super().__init__()
+        self.spatial = nn.Sequential(
+            nn.Conv2d(10, 32, kernel_size=3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(32, 32, kernel_size=3, stride=2, padding=1),
+            nn.SiLU(),
+            nn.AdaptiveAvgPool2d((2, 2)),
+            nn.Flatten(),
+            nn.Linear(128, 64),
+            nn.SiLU(),
+        )
+        self.temporal = nn.Sequential(
+            nn.Linear(history * 65, 128),
+            nn.LayerNorm(128),
+            nn.SiLU(),
+            nn.Linear(128, latent_dim),
+            nn.Tanh(),
+        )
+
+    def forward(self, tactile: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
+        B, H = tactile.shape[:2]
+        x = tactile.reshape(B * H, 10, 12, 6)
+        feat = self.spatial(x).reshape(B, H, 64)
+        feat = feat * valid.unsqueeze(-1)
+        cat = torch.cat([feat, valid.unsqueeze(-1)], dim=-1).reshape(B, H * 65)
+        return self.temporal(cat)
+
+
+class SmolVLAArenaModel(nn.Module):
+    def __init__(
+        self,
+        pretrained_dir: Path,
+        checkpoint_path: Path,
+        device: torch.device,
+    ) -> None:
+        super().__init__()
+        ckpt = torch.load(str(checkpoint_path), map_location="cpu", weights_only=False)
+        ckpt_args = ckpt.get("args") or {}
+        self.stats = ckpt["stats"]
+        self.use_tactile = not bool(ckpt_args.get("no_tactile", False))
+        self.image_size = int(ckpt_args.get("image_size", 384))
+        self.chunk_size = int(ckpt_args.get("chunk_size", 50))
+        self.tactile_history = int(ckpt_args.get("tactile_history", 8))
+        vlm_model_name = str(ckpt_args.get("vlm_model_name", "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"))
+
+        state_dim = COMBINED_STATE_DIM if self.use_tactile else STATE_DIM
+        cfg = PreTrainedConfig.from_pretrained(str(pretrained_dir))
+        cfg.input_features = {
+            "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
+            **{
+                f"observation.images.{cam}": PolicyFeature(
+                    type=FeatureType.VISUAL, shape=(3, self.image_size, self.image_size)
+                )
+                for cam in CAMERAS
+            },
+        }
+        cfg.output_features = {"action": PolicyFeature(type=FeatureType.ACTION, shape=(ACTION_DIM,))}
+        cfg.normalization_mapping = {k: NormalizationMode.IDENTITY for k in ("VISUAL", "STATE", "ACTION")}
+        cfg.max_state_dim = 80 if self.use_tactile else 48
+        cfg.max_action_dim = 48
+        cfg.vlm_model_name = vlm_model_name
+        cfg.load_vlm_weights = False
+        cfg.chunk_size = self.chunk_size
+        cfg.n_action_steps = 10
+        cfg.num_steps = 10
+        cfg.resize_imgs_with_padding = (self.image_size, self.image_size)
+        cfg.freeze_vision_encoder = True
+        cfg.train_expert_only = True
+        cfg.train_state_proj = True
+        cfg.device = "cpu"
+
+        self.policy = SmolVLAPolicy(cfg)
+        base_sd = load_file(str(pretrained_dir / "model.safetensors"))
+        cur_sd = self.policy.state_dict()
+        loadable = {k: v for k, v in base_sd.items() if k in cur_sd and cur_sd[k].shape == v.shape}
+        self.policy.load_state_dict(loadable, strict=False)
+
+        self.tactile_encoder = (
+            TactileEncoder(history=self.tactile_history, latent_dim=TACTILE_LATENT) if self.use_tactile else None
+        )
+
+        # Load trained trainable parameters
+        trainable_sd = ckpt["trainable_state_dict"]
+        missing, unexpected = self.load_state_dict(trainable_sd, strict=False)
+        print(
+            f"[SmolVLAArena] Loaded checkpoint {checkpoint_path.name} (step={ckpt.get('step')}, "
+            f"use_tactile={self.use_tactile}, loaded={len(trainable_sd)}, unexpected={len(unexpected)})",
+            flush=True,
+        )
+
+        self.state_mean = np.asarray(self.stats["state_mean"], dtype=np.float32)
+        self.state_std = np.asarray(self.stats["state_std"], dtype=np.float32)
+        self.action_mean = np.asarray(self.stats["action_mean"], dtype=np.float32)
+        self.action_std = np.asarray(self.stats["action_std"], dtype=np.float32)
+
+        self.device = device
+        self.to(device)
+        self.eval()
+        self._tok_cache: dict[str, tuple[torch.Tensor, torch.Tensor]] = {}
+
+    def _tokenize(self, prompt: str) -> tuple[torch.Tensor, torch.Tensor]:
+        if prompt not in self._tok_cache:
+            tok = self.policy.model.vlm_with_expert.processor.tokenizer
+            p = prompt if prompt.endswith("\n") else f"{prompt}\n"
+            enc = tok(
+                [p],
+                padding="max_length",
+                truncation=True,
+                max_length=self.policy.config.tokenizer_max_length,
+                return_tensors="pt",
+            )
+            self._tok_cache[prompt] = (
+                enc["input_ids"].to(self.device),
+                enc["attention_mask"].to(self.device).bool(),
+            )
+        return self._tok_cache[prompt]
+
+    @torch.inference_mode()
+    def infer(
+        self,
+        obs: dict,
+        tac_ring: deque[np.ndarray],
+        action_horizon: int,
+    ) -> np.ndarray:
+        raw_state = np.asarray(obs["observation.state"], dtype=np.float32).reshape(STATE_DIM)
+        norm_state = (raw_state - self.state_mean) / self.state_std
+        state_t = torch.from_numpy(norm_state).unsqueeze(0).to(self.device)
+
+        if self.use_tactile and self.tactile_encoder is not None:
+            left = (
+                np.asarray(obs.get("observation.tactile.left", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
+                / TACTILE_NORM_SCALE
+            )
+            right = (
+                np.asarray(obs.get("observation.tactile.right", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
+                / TACTILE_NORM_SCALE
+            )
+            frame_tac = np.stack([left, right], axis=0)  # (2, 5, 12, 6)
+            tac_ring.append(frame_tac)
+            H = self.tactile_history
+            tac_win = np.zeros((H, 2, 5, 12, 6), dtype=np.float32)
+            tac_valid = np.zeros((H,), dtype=np.float32)
+            cur = list(tac_ring)
+            n = len(cur)
+            tac_win[H - n :] = np.stack(cur, axis=0)
+            tac_valid[H - n :] = 1.0
+            tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
+            valid_t = torch.from_numpy(tac_valid).unsqueeze(0).to(self.device)
+            tac_latent = self.tactile_encoder(tac_t, valid_t)
+            combined_state = torch.cat([state_t, tac_latent], dim=-1)
+        else:
+            combined_state = state_t
+
+        prompt = _normalize_prompt(str(obs.get("prompt") or ""))
+        lang_tokens, lang_masks = self._tokenize(prompt)
+
+        policy_batch = {
+            "observation.state": combined_state,
+            "observation.language.tokens": lang_tokens,
+            "observation.language.attention_mask": lang_masks,
+        }
+        for arena_cam, train_cam in ARENA_TO_TRAIN_CAM.items():
+            img = np.array(obs[f"observation.images.{arena_cam}"], dtype=np.uint8, copy=True)
+            # HWC uint8 -> (1, 3, H, W) float32 in [0, 1]
+            img_t = torch.from_numpy(img).permute(2, 0, 1).unsqueeze(0).to(self.device, dtype=torch.float32) / 255.0
+            policy_batch[f"observation.images.{train_cam}"] = img_t
+
+        if self.device.type == "cuda":
+            with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
+                chunk = self.policy.predict_action_chunk(policy_batch)
+        else:
+            chunk = self.policy.predict_action_chunk(policy_batch)
+
+        # chunk: (1, chunk_size, 46) — return full 50-step unnormalized chunk for temporal ensembling
+        chunk_np = chunk[0, :, :ACTION_DIM].float().cpu().numpy()
+        actions = (chunk_np * self.action_std[None, :] + self.action_mean[None, :]).astype(np.float64)
+        return actions
+
+
+class ChunkSmoother:
+    """Temporal ensembling + EMA + velocity/acceleration limiter across 30Hz action chunks.
+
+    Eliminates chunk-boundary discontinuities and joint velocity/jerk spikes while preserving
+    responsive manipulation tracking.
+    """
+
+    def __init__(
+        self,
+        action_horizon: int = 10,
+        chunk_size: int = 50,
+        ensemble_k: float = 0.25,
+        ema_alpha: float = 0.65,
+    ) -> None:
+        self.action_horizon = int(action_horizon)
+        self.chunk_size = int(chunk_size)
+        self.ensemble_k = float(ensemble_k)
+        self.ema_alpha = float(ema_alpha)
+
+        # Conservative per-step (dt=1/30s) joint delta limits [rad/step] aligned with AR5-08 + L20 limits
+        max_dq = np.full(ACTION_DIM, 0.080, dtype=np.float64)
+        max_dq[0:14] = 0.045  # dual AR5-08 7-DoF arms (~1.35 rad/s)
+        # Thumb joints (lh_thumb: 14..17, rh_thumb: 30..33)
+        max_dq[14:18] = 0.045
+        max_dq[30:34] = 0.045
+        self.max_dq = max_dq
+        # Max change in step-delta per 30Hz step (caps joint acceleration & jerk at boundaries)
+        self.max_ddq = np.where(np.arange(ACTION_DIM) < 14, 0.020, 0.035)
+
+        self._history: list[tuple[int, np.ndarray]] = []
+        self._last_cmd: np.ndarray | None = None
+        self._last_dq: np.ndarray = np.zeros(ACTION_DIM, dtype=np.float64)
+        self._step_cursor: int = 0
+
+    def reset(self) -> None:
+        self._history.clear()
+        self._last_cmd = None
+        self._last_dq = np.zeros(ACTION_DIM, dtype=np.float64)
+        self._step_cursor = 0
+
+    def step_chunk(self, raw_chunk: np.ndarray, cur_state: np.ndarray) -> np.ndarray:
+        """Consume a (chunk_size, 46) prediction and emit a C1-smooth (action_horizon, 46) chunk."""
+        t0 = self._step_cursor
+        self._history.append((t0, raw_chunk))
+        # Prune chunks that no longer overlap [t0, t0 + action_horizon)
+        self._history = [(s, ch) for (s, ch) in self._history if s + len(ch) > t0]
+
+        if self._last_cmd is None:
+            self._last_cmd = np.asarray(cur_state, dtype=np.float64).reshape(ACTION_DIM).copy()
+            self._last_dq = np.zeros(ACTION_DIM, dtype=np.float64)
+
+        out = np.zeros((self.action_horizon, ACTION_DIM), dtype=np.float64)
+        for h in range(self.action_horizon):
+            t_abs = t0 + h
+            # Temporal ensemble over all chunks covering t_abs (newer chunks get higher weight)
+            w_sum = 0.0
+            acc = np.zeros(ACTION_DIM, dtype=np.float64)
+            for s, ch in self._history:
+                idx = t_abs - s
+                if 0 <= idx < len(ch):
+                    # Weight decays with chunk age (t0 - s) so newer observations dominate smoothly
+                    age = float(t0 - s) / max(1.0, float(self.action_horizon))
+                    w = float(np.exp(-self.ensemble_k * age))
+                    acc += w * ch[idx]
+                    w_sum += w
+            target = acc / w_sum if w_sum > 0.0 else raw_chunk[min(h, len(raw_chunk) - 1)]
+
+            # Causal EMA blend toward ensemble target
+            blended = self._last_cmd + self.ema_alpha * (target - self._last_cmd)
+
+            # Acceleration-bounded + velocity-bounded step increment
+            desired_dq = blended - self._last_cmd
+            ddq = np.clip(desired_dq - self._last_dq, -self.max_ddq, self.max_ddq)
+            dq = np.clip(self._last_dq + ddq, -self.max_dq, self.max_dq)
+
+            cmd = self._last_cmd + dq
+            out[h] = cmd
+            self._last_cmd = cmd
+            self._last_dq = dq
+
+        self._step_cursor += self.action_horizon
+        return out
+
+
+def build_metadata(model: SmolVLAArenaModel, model_name: str, model_version: str, action_horizon: int) -> dict:
+    obs_keys = [
+        "observation.state",
+        "prompt",
+        "observation.images.head_left",
+        "observation.images.wrist_left",
+        "observation.images.wrist_right",
+    ]
+    if model.use_tactile:
+        obs_keys.extend(["observation.tactile.left", "observation.tactile.right"])
+    return {
+        "schema": "evolabs.vtla.policy.v1",
+        "embodiment": "ar508_l20_bimanual.v1",
+        "observation_keys": obs_keys,
+        "image_layout": "HWC",
+        "image_size": [model.image_size, model.image_size],
+        "image_resize": "letterbox",
+        "action_horizon": int(action_horizon),
+        "model_name": model_name,
+        "model_version": model_version,
+    }
+
+
+async def run_server() -> None:
+    port = int(os.environ.get("VTLA_PORT", "8000"))
+    dev_str = os.environ.get("VTLA_DEVICE", "cuda:0" if torch.cuda.is_available() else "cpu")
+    device = torch.device(dev_str if (dev_str.startswith("cuda") and torch.cuda.is_available()) else "cpu")
+    pretrained_dir = Path(os.environ.get("PRETRAINED_DIR", "/opt/models/smolvla_base"))
+    checkpoint_path = Path(os.environ.get("CHECKPOINT_PATH", "/opt/models/best.pt"))
+    action_horizon = int(os.environ.get("ACTION_HORIZON", "10"))
+    model_name = os.environ.get("MODEL_NAME", "smolvla-touch-v2")
+    model_version = os.environ.get("MODEL_VERSION", "v2-s1-s7")
+
+    model = SmolVLAArenaModel(pretrained_dir, checkpoint_path, device)
+    metadata = build_metadata(model, model_name, model_version, action_horizon)
+    metadata_bytes = packb(metadata)
+
+    # Warmup one dummy forward pass before opening port so first episode latency is low
+    dummy_obs = {
+        "observation.state": np.zeros(STATE_DIM, dtype=np.float32),
+        "prompt": "Warmup.",
+        "observation.images.head_left": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
+        "observation.images.wrist_left": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
+        "observation.images.wrist_right": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
+        "observation.tactile.left": np.zeros((5, 12, 6), dtype=np.uint8),
+        "observation.tactile.right": np.zeros((5, 12, 6), dtype=np.uint8),
+    }
+    _ = model.infer(dummy_obs, deque(maxlen=model.tactile_history), action_horizon)
+    print(f"[SmolVLAArena] Warmup done on {device}; listening on ws://0.0.0.0:{port}", flush=True)
+
+    async def handler(websocket):
+        await websocket.send(metadata_bytes)
+        tac_ring: deque[np.ndarray] = deque(maxlen=model.tactile_history)
+        smoother = ChunkSmoother(action_horizon=action_horizon, chunk_size=model.chunk_size)
+        cur_ep: str | None = None
+        async for raw in websocket:
+            obs = unpackb(raw)
+            ep_id = obs.get("vtla.episode_id")
+            step = obs.get("vtla.step", 0)
+            if ep_id != cur_ep or step == 0:
+                tac_ring.clear()
+                smoother.reset()
+                cur_ep = ep_id
+            raw_chunk = model.infer(obs, tac_ring, action_horizon)
+            actions = smoother.step_chunk(raw_chunk, obs["observation.state"])
+            await websocket.send(packb({"actions": actions}))
+
+    async with websockets.serve(
+        handler,
+        "0.0.0.0",
+        port,
+        compression=None,
+        max_size=64 * 1024 * 1024,
+    ):
+        await asyncio.Future()
+
+
+if __name__ == "__main__":
+    asyncio.run(run_server())

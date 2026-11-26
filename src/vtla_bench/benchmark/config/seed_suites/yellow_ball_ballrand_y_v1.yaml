@@ -1,0 +1,70 @@
+schema: evolabs.vtla_bench.seed_suite.v1
+id: yellow_ball_ballrand_y_v1
+task_id: yellow_ball_asset_random_v2
+version: 1.0.0
+frozen_at: 2026-10-19
+# W4 黄球球位随机任务（SimService dexgen 配置 yellow_ball_ballrand_y_v1，球在源盒内 y ∈ [0.012, 0.06] m，
+# 训练示范的球位 0.0188 m）的冻结种子清单。评测每个种子只跑第 0 集；球位由仿真侧
+# default_rng([seed, 0, 104729]) 依次抽 x、x 抖动、y 得到，与本库无关，这里只记录抽到的偏离量供审计。
+# 按 |球位 − 训练球位| 分三层：near < 10 mm、mid 10–30 mm、far > 30 mm；从 1000 起按种子顺序填满各层，
+# 三档嵌套（quick ⊂ formal ⊂ release），每档各层数量尽量相等。清单冻结后只能升版本另起，不能改动。
+stratify_by: ball_offset_from_training_mm
+strata:
+  near: {title: '< 10 mm', bound_mm: [0, 10]}
+  mid: {title: '10–30 mm', bound_mm: [10, 30]}
+  far: {title: '> 30 mm', bound_mm: [30, null]}
+tiers:
+  quick: [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1011, 1012, 1015]
+  formal: [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1025, 1030, 1031, 1033, 1040, 1044]
+  release: [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034, 1035, 1040, 1041, 1042, 1043, 1044, 1045, 1048, 1051, 1052, 1053, 1062, 1063, 1067, 1070]
+seeds:
+  1000: {stratum: mid, ball_offset_mm: 17.3}
+  1001: {stratum: far, ball_offset_mm: 31.4}
+  1002: {stratum: mid, ball_offset_mm: 29.2}
+  1003: {stratum: far, ball_offset_mm: 39.7}
+  1004: {stratum: near, ball_offset_mm: 0.8}
+  1005: {stratum: near, ball_offset_mm: -4.0}
+  1006: {stratum: mid, ball_offset_mm: 12.0}
+  1007: {stratum: mid, ball_offset_mm: 13.0}
+  1008: {stratum: mid, ball_offset_mm: 22.0}
+  1009: {stratum: mid, ball_offset_mm: 22.7}
+  1010: {stratum: mid, ball_offset_mm: 11.9}
+  1011: {stratum: near, ball_offset_mm: -2.1}
+  1012: {stratum: near, ball_offset_mm: 0.9}
+  1013: {stratum: near, ball_offset_mm: 6.2}
+  1014: {stratum: near, ball_offset_mm: -3.7}
+  1015: {stratum: far, ball_offset_mm: 36.0}
+  1016: {stratum: far, ball_offset_mm: 41.1}
+  1017: {stratum: near, ball_offset_mm: -1.6}
+  1018: {stratum: mid, ball_offset_mm: 24.3}
+  1019: {stratum: near, ball_offset_mm: -5.7}
+  1020: {stratum: near, ball_offset_mm: 0.8}
+  1021: {stratum: mid, ball_offset_mm: 12.6}
+  1022: {stratum: far, ball_offset_mm: 40.4}
+  1023: {stratum: near, ball_offset_mm: 5.1}
+  1024: {stratum: near, ball_offset_mm: -5.5}
+  1025: {stratum: mid, ball_offset_mm: 23.5}
+  1026: {stratum: mid, ball_offset_mm: 24.0}
+  1027: {stratum: mid, ball_offset_mm: 12.9}
+  1028: {stratum: mid, ball_offset_mm: 14.2}
+  1029: {stratum: mid, ball_offset_mm: 10.3}
+  1030: {stratum: far, ball_offset_mm: 32.5}
+  1031: {stratum: far, ball_offset_mm: 35.6}
+  1032: {stratum: mid, ball_offset_mm: 13.1}
+  1033: {stratum: far, ball_offset_mm: 31.4}
+  1034: {stratum: mid, ball_offset_mm: 18.7}
+  1035: {stratum: mid, ball_offset_mm: 10.5}
+  1040: {stratum: far, ball_offset_mm: 32.7}
+  1041: {stratum: near, ball_offset_mm: -2.8}
+  1042: {stratum: near, ball_offset_mm: -5.8}
+  1043: {stratum: near, ball_offset_mm: 5.0}
+  1044: {stratum: far, ball_offset_mm: 31.0}
+  1045: {stratum: near, ball_offset_mm: 3.7}
+  1048: {stratum: far, ball_offset_mm: 34.5}
+  1051: {stratum: far, ball_offset_mm: 36.5}
+  1052: {stratum: near, ball_offset_mm: 0.7}
+  1053: {stratum: near, ball_offset_mm: 9.5}
+  1062: {stratum: far, ball_offset_mm: 36.5}
+  1063: {stratum: far, ball_offset_mm: 34.3}
+  1067: {stratum: far, ball_offset_mm: 34.6}
+  1070: {stratum: far, ball_offset_mm: 32.6}

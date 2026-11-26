@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Minimal starter server for VTLA-Bench / Luban Arena (evolabs.vtla.policy.v1).
+
+Protocol summary:
+  - Transport: WebSocket on 0.0.0.0:${VTLA_PORT:-8000} (compression=None, max_size=64 MiB)
+  - Framing:   openPI msgpack_numpy binary messages
+  - Handshake: Server immediately sends one binary msgpack `metadata` frame on every connect.
+  - Inference: Client sends observation dict; server returns {"actions": np.ndarray (H, 46) float64}.
+  - Sandbox:   Runs offline (--network none), read-only rootfs (/tmp writable), non-root UID 65532.
+
+Replace `StarterPolicy.predict()` with your model inference.
+"""
+from __future__ import annotations
+
+import asyncio
+import functools
+import os
+
+import msgpack
+import numpy as np
+import websockets
+
+
+def _pack_array(obj):
+    if isinstance(obj, np.ndarray):
+        return {b"__ndarray__": True, b"data": obj.tobytes(), b"dtype": obj.dtype.str, b"shape": obj.shape}
+    if isinstance(obj, np.generic):
+        return {b"__npgeneric__": True, b"data": obj.item(), b"dtype": obj.dtype.str}
+    return obj
+
+
+def _unpack_array(obj):
+    if b"__ndarray__" in obj:
+        return np.ndarray(buffer=obj[b"data"], dtype=np.dtype(obj[b"dtype"]), shape=obj[b"shape"])
+    if b"__npgeneric__" in obj:
+        return np.dtype(obj[b"dtype"]).type(obj[b"data"])
+    return obj
+
+
+packb = functools.partial(msgpack.packb, default=_pack_array, use_bin_type=True)
+unpackb = functools.partial(msgpack.unpackb, object_hook=_unpack_array, raw=False)
+
+
+class StarterPolicy:
+    """Example policy that holds the current 46-DoF joint posture."""
+
+    def __init__(self, action_horizon: int = 10) -> None:
+        self.action_horizon = action_horizon
+        self.metadata = {
+            "schema": "evolabs.vtla.policy.v1",
+            "embodiment": "ar508_l20_bimanual.v1",
+            "observation_keys": [
+                "observation.state",               # (46,) float32 joint positions [rad]
+                "prompt",                          # str task instruction
+                "observation.images.head_left",    # (H, W, 3) uint8 RGB
+                "observation.images.wrist_left",   # (H, W, 3) uint8 RGB
+                "observation.images.wrist_right",  # (H, W, 3) uint8 RGB
+                "observation.tactile.left",        # (5, 12, 6) uint8 (omit for vision-only)
+                "observation.tactile.right",       # (5, 12, 6) uint8 (omit for vision-only)
+            ],
+            "image_layout": "HWC",
+            "image_size": [384, 384],
+            "image_resize": "letterbox",
+            "action_horizon": self.action_horizon,
+            "model_name": os.environ.get("MODEL_NAME", "vtla-starter-policy"),
+            "model_version": os.environ.get("MODEL_VERSION", "0.1.0"),
+        }
+
+    def reset(self, episode_id: str | None) -> None:
+        pass
+
+    def predict(self, obs: dict) -> np.ndarray:
+        state = np.asarray(obs["observation.state"], dtype=np.float64).reshape(46)
+        # Return (action_horizon, 46) float64 absolute joint targets [rad]
+        return np.repeat(state[None, :], self.action_horizon, axis=0)
+
+
+async def main() -> None:
+    port = int(os.environ.get("VTLA_PORT", "8000"))
+    policy = StarterPolicy(action_horizon=int(os.environ.get("ACTION_HORIZON", "10")))
+    metadata_bytes = packb(policy.metadata)
+    print(f"[VTLA Starter] Listening on ws://0.0.0.0:{port}", flush=True)
+
+    async def handler(ws):
+        await ws.send(metadata_bytes)
+        cur_ep = None
+        async for raw in ws:
+            obs = unpackb(raw)
+            ep_id = obs.get("vtla.episode_id")
+            if ep_id != cur_ep or obs.get("vtla.step", 0) == 0:
+                policy.reset(ep_id)
+                cur_ep = ep_id
+            actions = policy.predict(obs)
+            await ws.send(packb({"actions": actions}))
+
+    async with websockets.serve(handler, "0.0.0.0", port, compression=None, max_size=64 * 1024 * 1024):
+        await asyncio.Future()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

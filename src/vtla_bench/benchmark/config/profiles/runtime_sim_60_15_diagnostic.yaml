@@ -1,0 +1,18 @@
+# Runtime profile：Isaac Sim 采集脚本路线（isaac_capture_o6_lerobot_v21.py），诊断板。
+#
+# 物理 60 Hz、指令 4 步一次（15 Hz）、观测 2 步一次（30 Hz）。观测比控制快，
+# 不满足"一次观测换一次动作"的锁步协议，因此这条 profile 的结果只进
+# Runtime-Profile-sim_60_15 诊断板，不与 lab_240_30 混排。
+
+runtime_schema: evolabs.vtla_bench.runtime.v0
+runtime_profile_id: sim_60_15_diagnostic
+engine: isaac_sim
+physics_hz: 60
+control_decimation: 4
+obs_period_ticks: 2
+lockstep: false
+box_dynamic: false
+collision_coverage:
+  robot_links: unverified
+  boxes: unverified
+  table: unverified

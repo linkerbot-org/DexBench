@@ -1,0 +1,3 @@
+{"tick": 0, "name": "episode_begin", "episode": 0, "seed": 7}
+{"tick": 8, "name": "phase", "phase": "INSERT", "ball": 0}
+{"tick": 480, "name": "episode_end", "status": "completed", "reason": null}

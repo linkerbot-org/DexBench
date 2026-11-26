@@ -1,0 +1,27 @@
+# Runtime profile：Isaac Lab arm-in-loop（dexgen 路线），主榜候选口径。
+#
+# 依据 pick_place_workstation/dexgen/dexgen/common/constants.py：PHYSICS_DT = 1/240、
+# FPS = 30、CONTROL_DECIMATION = 8。锁步协议 obs_j -> act_j -> state_{j+1}，
+# 所以观测周期等于控制 decimation。
+
+runtime_schema: evolabs.vtla_bench.runtime.v0
+runtime_profile_id: lab_240_30
+engine: isaac_lab
+physics_hz: 240
+control_decimation: 8
+obs_period_ticks: 8
+lockstep: true
+# 两个纸盒目前只有 CollisionAPI，是静态碰撞体：位移/倾角判据无证据，报 n/a。
+# 接触力阈值（box_contact_force）不受影响，仍然生效。
+box_dynamic: false
+# 由 M0.5 探针逐对确认后填实（docs/vtla-benchmark/probe-m05-report-2026-09-08.md §5）；
+# 任一项 unverified 都会让 safety_coverage 判 unverified，该集只进诊断板。
+#   robot_links: arm↔table 248 点 / hand↔table 1385 点 / arm_left_link2↔躯干 588 点均上报，
+#                自碰撞未被过滤；"臂 link 无碰撞体"的旧注释已被推翻
+#   table:       路径可解析（2937/2937），台面 CollisionAPI 生效
+#   boxes:       四条扫掠一次都没碰到盒子，arm↔box / hand↔box / ball↔box_bottom 未测，
+#                补测前保持 unverified
+collision_coverage:
+  robot_links: verified
+  boxes: unverified
+  table: verified

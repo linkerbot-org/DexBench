@@ -1,0 +1,208 @@
+# Perturbation profile：交付计划 §10 扰动矩阵的数值原样落盘。
+#
+# 这一份是**扰动的唯一数值来源**：`perturb.py` 只做抽样与注入，不在代码里写死幅度。
+# 改任何一个数字都必须换 `perturbation_version`，否则 clean/L1/L2 的历史结果会被
+# 误认为同一条件下可比。
+#
+# v1 alpha 只实现物理组与触觉组；视觉与语言组在表里保留占位，`implemented: false`，
+# 代码遇到它们会直接抛 `perturbation_factor_not_implemented`，不做静默降级。
+
+perturbation_schema: evolabs.vtla_bench.perturbation.v0
+perturbation_profile_id: perturbations_0.1.0-draft
+perturbation_version: 0.1.0-draft
+
+# clean 不是"零扰动"：它是名义传感器响应 + 标准位置随机化。位置随机化由 env_seed 派生，
+# 与因子/强度无关，因此同一 instance_index 在 clean/L1/L2 下的基础布局逐位一致。
+levels: [clean, L1, L2]
+
+# 每个单因子×强度在 A 的两个锚点任务各 50 个配对实例（诊断量级，不认证）。
+sampling:
+  paired_instances_per_cell: 50
+  anchor_tasks: [bbt_one, bbt_retain]
+
+physics:
+  # 物体质量：标称 0.057 kg（网球）。两侧倍率按 instance 平衡抽样，
+  # 同一 instance 在 L1/L2 取同一侧，保证强度单调可比。
+  object_mass:
+    injection: setup
+    kind: multiplier
+    target: object.mass_kg
+    nominal_kg: 0.057
+    clean: [1.0]
+    L1: [0.8, 1.2]
+    L2: [0.5, 1.5]
+
+  # 摩擦：材质对与 combine mode 冻结，只缩放静/动摩擦系数。
+  # 原始静/动系数与组合方式必须原样写进 manifest 的 provenance。
+  #
+  # combine_mode: max —— 接触对的有效系数取两侧材质的较大值，不是平均。
+  # 因此只缩放其中一种材质会被另一种材质的较大值完全掩盖（球 2.0 > 盒 0.55，
+  # 只缩小盒材质对结果毫无影响）。倍率必须同时作用于所有参与接触的材质。
+  #
+  # 标称值来源是 Lab arm-in-loop 路线实际加载的工作台场景 USD，不是 rollout_env.py
+  # 那套桌面环境的 RigidBodyMaterialCfg（rollout_box_env.py / rollout_arm_env.py 不设
+  # 任何材质，全部沿用 USD）：
+  #   ball     /World/PhysicsMaterials/TaskBallPhysics（with_motor_layer.usda:221-228）
+  #   box      Cardboard（workstation_ar508_l20_visual_background.usda:489-496）
+  #   hand_pad 指节/指腹绑 /World/PhysicsMaterials/hand_grip_mat（M0.5 探针 2026-09-08
+  #            实读：μs 2.5 / μd 2.2 / restitution 0）；掌心 rh_hand_base_link 的 hull
+  #            无绑定，走 PhysX 默认，掌心接触不在摩擦扰动范围内
+  friction:
+    injection: setup
+    kind: multiplier
+    target: [material.static_friction, material.dynamic_friction]
+    nominal:
+      materials:
+        ball: {static_friction: 2.0, dynamic_friction: 1.8}
+        box: {static_friction: 0.55, dynamic_friction: 0.40}
+        hand_pad: {static_friction: 2.5, dynamic_friction: 2.2, status: probed_hand_grip_mat}
+      combine_mode: max
+      provenance: scene_usd_workstation_ar508_l20_visual_background_with_motor_layer
+    clean: [1.0]
+    L1: [0.85, 1.15]
+    L2: [0.7, 1.3]
+
+  # 球尺寸：直径变化、质量固定（密度隐式改变）。真实换物体属于 OOD 轴，不在这里。
+  ball_size:
+    injection: setup
+    kind: absolute
+    target: object.diameter_m
+    nominal_m: 0.065
+    clean: [0.065]
+    L1: [0.060, 0.070]
+    L2: [0.055, 0.075]
+    mass_fixed: true
+
+  # 盒布局：连续均匀抽样。同一 instance 的方向系数 u∈[-1,1] 只抽一次，
+  # 各强度按幅度缩放，因此 L2 是 L1 的同向放大。
+  # 注意：计划表写的是"xy ±0.01 → ±0.02 m、yaw ±3°"，字面理解 yaw 只在 L2 生效。
+  box_layout:
+    injection: setup
+    kind: uniform_offset
+    target: [boxes.A, boxes.B]
+    clean: {xy_m: 0.0, yaw_deg: 0.0}
+    L1: {xy_m: 0.01, yaw_deg: 0.0}
+    L2: {xy_m: 0.02, yaw_deg: 3.0}
+    note: 出口平面与内腔判据随盒变换一起重算，manifest 里写变换后的几何
+
+  # 初始关节：相对冻结姿态的逐关节均匀偏置，reset 后校验实际到位角度。
+  initial_joint:
+    injection: reset
+    kind: uniform_offset
+    target: joints.q_rad
+    clean: {deg: 0.0}
+    L1: {deg: 2.0}
+    L2: {deg: 5.0}
+
+tactile:
+  # 响应链口径（与 sensor_o6_tactile_v0.yaml、tactile/response.py 同源）：
+  #   counts = where(f_n < deadband, 0, f_n * gain) -> + bias -> + noise
+  #   -> clip[0, saturation] -> round -> uint8 -> stuck-at-zero
+  # 死区是**门控**不是减法：低于阈值直接归零，高于阈值按原力换算、不减去阈值。
+  # 门控之后、量化之前施加增益；偏置每 episode 固定且在噪声之前。
+  base:
+    counts_per_newton: 12.75
+    trigger_deadband_n: 0.5
+    noise_sigma_counts: 1.0
+    saturation_counts: 255
+
+  noise:
+    injection: response
+    kind: sigma_counts
+    clean: 1.0
+    L1: 2.0
+    L2: 4.0
+
+  gain:
+    injection: after_gate_before_quantize
+    kind: multiplier
+    nominal_counts_per_newton: 12.75
+    clean: [1.0]
+    L1: [0.9, 1.1]
+    L2: [0.7, 1.3]
+
+  bias:
+    injection: before_noise
+    kind: per_pad_counts
+    clean: 0.0
+    L1: 1.0
+    L2: 3.0
+    note: 每 pad 一个常数，符号在 10 个 pad 上平衡分配，整集固定
+
+  failure:
+    injection: post_quantize
+    clean: {mode: none}
+    L1: {mode: cells, cell_fraction: 0.05}
+    L2: {mode: pad_row}
+    note: >-
+      L1 按 pad 平均分配 stuck cell（400 cell 的 5% = 20 个，每 pad 2 个、行不重复）；
+      L2 是"单 pad 整行"，实现为整个 pad 的 40 个 taxel 全部 stuck-at-zero，
+      失效 pad 在 instance 之间按手/指平衡轮转。
+
+  delay:
+    injection: arrival
+    kind: frames
+    clean: 0
+    L1: 1
+    L2: 3
+    note: 只后移 arrival_tick，capture_tick 与 truth 不动
+
+  dropout:
+    injection: transport
+    kind: bernoulli_p
+    clean: 0.0
+    L1: 0.02
+    L2: 0.10
+    max_consecutive_frames: 3
+    note: 丢包写 transport_valid=false，策略真实可见；保持/重发策略属于策略适配层
+
+  deadband:
+    injection: response
+    kind: newton_per_taxel
+    clean: 0.5
+    L1: 0.75
+    L2: 1.0
+    note: >-
+      触发阈门控：taxel 法向力低于该值读数归零，高于该值按原力换算、不减去阈值。
+      上榜前必须先验证合理抓力（约 2 N/指）在 L2 阈值下仍能登记。
+
+# 视觉与语言组：真实 VLA 接入后启用，脚本 demo 不读视觉与语言。
+deferred:
+  vision_lighting: {implemented: false}
+  vision_appearance: {implemented: false}
+  vision_noise_blur: {implemented: false}
+  vision_extrinsics: {implemented: false}
+  vision_frame_drop: {implemented: false}
+  language_paraphrase: {implemented: false}
+
+# 组合扰动只设三个预注册压力条件，不做全因子交叉。
+combinations:
+  low_friction_plus_tactile_delay:
+    components:
+      - {group: physics, factor: friction, level: L2, side: low}
+      - {group: tactile, factor: delay, level: L2}
+    implemented: true
+  camera_shift_plus_tactile_dropout:
+    components:
+      - {group: vision, factor: vision_extrinsics, level: L2}
+      - {group: tactile, factor: dropout, level: L2}
+    implemented: false
+  initial_state_plus_language_rewrite:
+    components:
+      - {group: physics, factor: initial_joint, level: L2}
+      - {group: language, factor: language_paraphrase, level: L1}
+    implemented: false
+
+# bbt_retain 的保留挑战脉冲：首次挑战窗内 U[0.25,0.75] s 后施加横向恒力 0.10 s，
+# 冲量 J = m * 0.5 m/s（m 为该实例的实际物体质量），四个水平方向平衡抽样。
+retain_impulse:
+  injection: setup
+  onset_s: [0.25, 0.75]
+  duration_s: 0.10
+  delta_v_mps: 0.5
+  directions:
+    - {name: plus_x, xyz: [1.0, 0.0, 0.0]}
+    - {name: minus_x, xyz: [-1.0, 0.0, 0.0]}
+    - {name: plus_y, xyz: [0.0, 1.0, 0.0]}
+    - {name: minus_y, xyz: [0.0, -1.0, 0.0]}
+  balanced_directions: true

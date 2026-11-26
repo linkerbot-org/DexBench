@@ -1,0 +1,36 @@
+# Diagnostic reverse-transfer task. Not comparable with bbt_two full-volume delivery.
+task_schema: evolabs.vtla_bench.task.v0
+task_id: bbt_two_shallow
+suite: O6-BBT
+suite_version: 0.1.1-demo
+board: A-shallow-diagnostic
+release_ready: false
+instruction: Take the two yellow balls from the tall right box into the shallow left box, one at a time.
+profiles:
+  rules: 0.2.0-draft
+  runtime: lab_240_30
+  sensor: o6_tactile_v0
+  scene: ar508_o6_bbt_reverse_v0
+required_objects: 2
+allowed_hands: [right]
+source_box: A
+target_box: B
+target_containment: footprint_on_floor
+timeout_s: 120.0
+checkers:
+  - reach_inside
+  - touch
+  - caged
+  - held
+  - lift_clear
+  - above_target
+  - deposited
+  - release_in
+  - settled_in
+  - retreat
+  - commit
+  - all_done
+success_checker: all_done
+variants:
+  - id: tall_right_to_shallow_left
+    weight: 1.0

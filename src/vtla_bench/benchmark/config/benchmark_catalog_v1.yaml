@@ -1,0 +1,94 @@
+schema: evolabs.vtla_bench.benchmark_catalog.v1
+version: 0.1.0-draft
+# 评测体系目录：维度、条件、评测档位，以及黄球任务的展示信息。五场景的任务定义只在 scene_suites 里维护，
+# 这里不重复；``catalog --json`` 把两处合成一份给平台展示。
+dimensions:
+  - id: success
+    title: 完成度
+    detail: 成功率，附有效分母 n 与 Wilson 95% 区间；平台故障、证据不足、人工停止另列。
+  - id: stages
+    title: 阶段
+    detail: 各阶段到达率与首个失败阶段分布，说明差在哪一步。
+  - id: tactile
+    title: 触觉依赖
+    detail: 同实例配对的 TRI = 成功率(触觉正常) − 成功率(屏蔽触觉)，以及各任务的触觉专项指标。
+  - id: robustness
+    title: 触觉鲁棒
+    detail: 触觉噪声、延迟、丢帧条件下成功率相对正常的下降。
+  - id: generalization
+    title: 泛化
+    detail: 分布外成功率与各因素单独的下降量；分布外是另一份评测配置，不与分布内合并。
+  - id: quality
+    title: 过程质量
+    detail: 质量项 Q（0–1），只在成功时计入得分。
+  - id: safety
+    title: 安全
+    detail: 手-物力、穿透与任务专项力 / 扭矩上限；只在声明的接触覆盖内检查。
+score: 单集得分 = 60·S + 30·P + 10·S·Q，硬违规为 0；跨任务不合成总分。
+conditions:
+  distribution:
+    - {id: id, title: 分布内}
+    - {id: ood, title: 分布外（单因素 ood.<因素>，组合 ood.mix）}
+  # 分布外因素名的唯一来源；因素的取值范围是场景事实，由仿真侧任务配置声明（task.yaml distributions 段）。
+  ood_factors:
+    - {id: layout, title: 布局（物体与容器初始位置超出训练覆盖）}
+    - {id: lighting, title: 光照}
+    - {id: mass_friction, title: 物体质量与摩擦}
+    - {id: camera, title: 相机外参小幅偏移}
+  # 触觉条件是平台可提交的条件名的唯一来源。扰动条件带 factor/level：平台按它调
+  # ``perturb <task_id> --factor <factor> --level <level>`` 生成本次运行的实例块，数值只在扰动 profile 里。
+  # 交付语义：只改策略看到的读数（物理与真值不变）；丢帧时保持上一帧送达的读数。
+  tactile:
+    - {id: intact, title: 触觉正常}
+    - {id: masked, title: 屏蔽触觉}
+    - {id: noise_l1, title: 触觉噪声 L1, factor: noise, level: L1}
+    - {id: noise_l2, title: 触觉噪声 L2, factor: noise, level: L2}
+    - {id: delay_l1, title: 触觉延迟 L1, factor: delay, level: L1}
+    - {id: delay_l2, title: 触觉延迟 L2, factor: delay, level: L2}
+    - {id: dropout_l1, title: 触觉丢帧 L1, factor: dropout, level: L1}
+    - {id: dropout_l2, title: 触觉丢帧 L2, factor: dropout, level: L2}
+tiers:
+  - {id: quick, title: 快筛, episodes: 10}
+  - {id: formal, title: 正式, episodes: 30}
+  - {id: release, title: 发布, episodes: 50}
+bbt_tasks:
+  yellow_ball_asset_random_v2:
+    title: 黄球盲抓
+    instruction: 从白盒中抓起黄球，搬到目标盒内释放并放稳。
+    tactile:
+      why: 球在盒内被盒壁和手遮挡，抓取时机与是否握住要靠指腹接触判断；合手前先摸到球（先触后动）。
+      hidden: [球在盒内的位置, 盒子平移, 光照]
+      shortcut_blockers:
+        - 摸到球之前 1 s 内手指指令变化超过 0.05 rad 扣分（先触后动）。
+        - 屏蔽触觉同种子对照，单列触觉依赖度。
+    metrics:
+      contact_to_hand_motion_s: {title: 触球到合手, unit: s, better: lower, tactile: true}
+    dimensions: [success, stages, tactile, robustness, quality, safety]
+    planned_dimensions: [generalization]
+stage_titles:
+  touch: 触球
+  lift_clear: 抬离盒口
+  above_target: 到目标盒上方
+  release_in: 盒内释放
+  settled_in: 盒内放稳
+  commit: 撤手完成
+  grasp: 建立抓持
+  lift: 离桌持稳
+  load: 受载
+  arrest: 止滑持稳
+  lift_hold: 抬升保持
+  transport: 运输
+  place: 释放放稳
+  reorient: 手内转到位
+  aligned: 对准孔口
+  inserted: 插入到深度
+  seated: 稳定就位
+  stabilize: 双手稳住
+  turn: 拧转到位
+  detach: 轴向脱离
+  hold: 保持
+  donor_hold: 递送手持稳
+  overlap: 双手重叠接触
+  receiver_hold: 接收手独立持稳
+scene_dimensions: [success, stages, tactile, quality, safety]
+scene_planned_dimensions: [robustness, generalization]

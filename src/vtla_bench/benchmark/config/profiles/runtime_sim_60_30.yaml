@@ -1,0 +1,17 @@
+# Runtime profile：Isaac Sim 60 Hz 物理、30 Hz 锁步控制。
+#
+# 与 sim_60_15_diagnostic 的区别只在控制节拍：这条满足锁步，可以作为
+# 时序换算的第二个验证点（合成矩阵的 tick_semantics case 三个 profile 都要过）。
+
+runtime_schema: evolabs.vtla_bench.runtime.v0
+runtime_profile_id: sim_60_30
+engine: isaac_sim
+physics_hz: 60
+control_decimation: 2
+obs_period_ticks: 2
+lockstep: true
+box_dynamic: false
+collision_coverage:
+  robot_links: unverified
+  boxes: unverified
+  table: unverified

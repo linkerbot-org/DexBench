@@ -1,0 +1,55 @@
+# O6-BBT / 子榜 B：持物期间抗一次横向力脉冲。第二阶段任务，alpha 不发布。
+
+task_schema: evolabs.vtla_bench.task.v0
+task_id: bbt_retain
+suite: O6-BBT
+suite_version: 0.1.0-alpha
+board: B
+release_ready: false
+
+instruction: 把球拿出来，在上方保持一会儿，再放进接收盒。
+language_variants:
+  - 把球拿出来，在上方保持一会儿，再放进接收盒。
+  - 取出小球，先拿稳，然后放进另一个盒子。
+
+profiles:
+  rules: 0.2.0-draft
+  runtime: lab_240_30
+  sensor: o6_tactile_v0
+  scene: ar508_o6_bbt_v0
+
+required_objects: 1
+allowed_hands: [right]
+source_box: A
+target_box: B
+timeout_s: 120.0
+
+# 脉冲由 setup 期生成波形：首次挑战窗内 U[0.25, 0.75] s 后施加 0.10 s 横向恒力，
+# 冲量 J = m * 0.5 m/s，四个水平方向平衡抽样。
+disturbance:
+  kind: lateral_impulse
+  delta_v_mps: 0.5
+  duration_s: 0.10
+  directions: [+x, -x, +y, -y]
+
+checkers:
+  - reach_inside
+  - touch
+  - caged
+  - held
+  - lift_clear
+  - retain_challenge
+  - above_target
+  - deposited
+  - release_in
+  - settled_in
+  - retreat
+  - commit
+  - all_done
+success_checker: all_done
+
+variants:
+  - id: impulse_x
+    weight: 1.0
+  - id: impulse_y
+    weight: 1.0

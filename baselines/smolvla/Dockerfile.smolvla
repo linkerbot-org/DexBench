@@ -1,0 +1,34 @@
+ARG BASE_IMAGE=pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
+FROM ${BASE_IMAGE}
+
+RUN pip install --no-cache-dir "lerobot==0.3.3" "websockets>=14,<16" "msgpack>=1.0.5,<2" "numpy>=1.26"
+
+ARG CHECKPOINT_FILE=checkpoints/smolvla_best.pt
+ARG PRETRAINED_DIR=pretrained/smolvla_base
+ARG MODEL_NAME=smolvla-touch
+ARG MODEL_VERSION=v1-s1-s7
+
+COPY smolvla_policy_server.py /app/smolvla_policy_server.py
+COPY ${CHECKPOINT_FILE} /opt/models/best.pt
+COPY ${PRETRAINED_DIR} /opt/models/smolvla_base
+RUN chmod -R a+rX /app /opt/models
+
+ENV VTLA_PORT=8000 \
+    HOME=/tmp \
+    TMPDIR=/tmp \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    MODEL_NAME=${MODEL_NAME} \
+    MODEL_VERSION=${MODEL_VERSION} \
+    CHECKPOINT_PATH=/opt/models/best.pt \
+    SMOLVLA_BASE_DIR=/opt/models/smolvla_base \
+    ACTION_HORIZON=10
+
+USER 65532:65532
+LABEL org.evolabs.vtla.protocol="1" \
+      org.evolabs.vtla.embodiment="ar508_l20_bimanual.v1" \
+      org.evolabs.vtla.gpu-count="1" \
+      org.evolabs.vtla.gpu-memory-gb="12" \
+      org.evolabs.vtla.license="Apache-2.0"
+EXPOSE 8000
+ENTRYPOINT ["python3", "-u", "/app/smolvla_policy_server.py"]

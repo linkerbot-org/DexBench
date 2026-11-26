@@ -1,0 +1,53 @@
+# O6-BBT / 子榜 B：力预算下的轻拿轻放。第二阶段任务，alpha 不发布。
+#
+# release_ready: false —— 阈值还没经过自验证，spec 层会拒绝它进正式榜。
+
+task_schema: evolabs.vtla_bench.task.v0
+task_id: bbt_gentle
+suite: O6-BBT
+suite_version: 0.1.0-alpha
+board: B
+release_ready: false
+
+instruction: 轻轻把球拿出来，放进接收盒。
+language_variants:
+  - 轻轻把球拿出来，放进接收盒。
+  - 小心地取出小球，轻放到另一个盒子里。
+
+profiles:
+  rules: 0.2.0-draft
+  runtime: lab_240_30
+  sensor: o6_tactile_v0
+  scene: ar508_o6_bbt_v0
+
+required_objects: 1
+allowed_hands: [right]
+source_box: A
+target_box: B
+timeout_s: 120.0
+
+# 公开的任务力预算：与 §4.4 的 30 N 数值安全上限是两回事，后者始终生效。
+force_budget_n: 12.0
+
+checkers:
+  - reach_inside
+  - touch
+  - caged
+  - held
+  - lift_clear
+  - above_target
+  - deposited
+  - release_in
+  - settled_in
+  - retreat
+  - commit
+  - force_budget
+  - gentle_release
+  - all_done
+success_checker: all_done
+
+variants:
+  - id: nominal_mass
+    weight: 1.0
+  - id: light_mass
+    weight: 1.0
