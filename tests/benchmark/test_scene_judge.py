@@ -11,8 +11,12 @@ from vtla_bench.benchmark.__main__ import main
 from vtla_bench.benchmark.scenes import available_scene_tasks, judge_scene, load_scene_task
 from vtla_bench.benchmark.scenes.summary import summarize
 
+# Synthetic analytic fixtures in scene_fixtures.py cover rigid-body tasks S1–S5;
+# VBD deformable tasks S6–S7 are validated against full Newton VBD rollouts.
+ANALYTIC_FIXTURE_TASKS = [t for t in available_scene_tasks() if not t.startswith(("s6_", "s7_"))]
 
-@pytest.mark.parametrize("task", available_scene_tasks())
+
+@pytest.mark.parametrize("task", ANALYTIC_FIXTURE_TASKS)
 @pytest.mark.parametrize("hz", [60, 240])
 def test_positive_analytic_evidence_is_not_a_physical_certification(tmp_path, task, hz):
     record = fixture(task, tmp_path, hz)
@@ -30,7 +34,7 @@ def test_positive_analytic_evidence_is_not_a_physical_certification(tmp_path, ta
     assert result == judge_scene(record).as_dict()
 
 
-@pytest.mark.parametrize("task", available_scene_tasks())
+@pytest.mark.parametrize("task", ANALYTIC_FIXTURE_TASKS)
 def test_missing_evidence_is_not_zero_or_success(tmp_path, task):
     r = fixture(task, tmp_path)
     del r.manifest["evaluation"]
@@ -139,7 +143,7 @@ def test_s5_early_release_and_missing_left_tactile_are_not_success(tmp_path):
     assert judge_scene(r).as_dict()["outcome"] == "insufficient_evidence"
 
 
-@pytest.mark.parametrize("task", available_scene_tasks())
+@pytest.mark.parametrize("task", ANALYTIC_FIXTURE_TASKS)
 def test_overflow_fault_and_timeout_never_pass(tmp_path, task):
     r = fixture(task, tmp_path)
     r.truth["contact_overflow"][2] = True

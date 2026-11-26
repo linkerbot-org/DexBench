@@ -90,5 +90,10 @@ stage_titles:
   donor_hold: 递送手持稳
   overlap: 双手重叠接触
   receiver_hold: 接收手独立持稳
+  align: 精准对准
+  nest: 柔性套叠
+  release: 轻柔释放
+  reach_inside: 盲探入盒
+  settle: 放置稳态
 scene_dimensions: [success, stages, tactile, quality, safety]
 scene_planned_dimensions: [robustness, generalization]

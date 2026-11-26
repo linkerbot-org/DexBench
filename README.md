@@ -1,9 +1,14 @@
 # VTLA-Bench: Bimanual Dexterous Visuo-Tactile-Language-Action Benchmark
 
+[![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
 [![Dataset](https://img.shields.io/badge/Dataset-ModelScope-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 [![License: Apache-2.0](https://img.shields.io/badge/Code%20License-Apache%202.0-blue.svg)](LICENSE)
 [![Docs: CC-BY-4.0](https://img.shields.io/badge/Docs%20License-CC--BY--4.0-lightgrey.svg)](docs/LICENSE.md)
+
+<p align="center">
+  <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench Seven-Scene Manipulation Suite (S1–S7)" width="100%">
+</p>
 
 **VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing on **ROKAE AR5-08** dual 7-DoF arms and **LinkerHand L20** dual 16-DoF dexterous hands (**46-DoF** total action/state space, **5 × 12 × 6** bilateral fingertip tactile arrays, and **3** RGB cameras).
 
@@ -36,9 +41,24 @@ Each episode is scored on `[0, 100]`:
 
 ---
 
+## Official Baselines (Live Blind Evaluation on `l20-bimanual-v1-hidden@2026-11`)
+
+All official baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with identical architectures for Vision vs. Vision+Touch ablations. Live scores are tracked at https://bench.luban.tech.
+
+| Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| *Scripted Oracle Ref* | *Privileged Simulation* | *95.3* | — | — | — | — | — | — | — |
+| **SmolVLA-Touch** | Vision + Proprio + Tactile | **1.157** | 0.90 | 1.50 | 0.00 | 0.00 | 0.00 | 3.00 | 2.70 |
+| **SmolVLA-Vision** | Vision + Proprio | **0.954** | 0.38 | 0.90 | 0.00 | 0.00 | 0.00 | 2.40 | 3.00 |
+| **ACT-Touch** | Vision + Proprio + Tactile | *evaluating* | — | — | — | — | — | — | — |
+| **ACT-Vision** | Vision + Proprio | *queued* | — | — | — | — | — | — | — |
+
+---
+
 ## Repository Structure
 
 ```text
+├── assets/                    # Benchmark visual overview
 ├── starter/                   # Minimal evolabs.vtla.policy.v1 WebSocket starter & protocol verifier
 │   ├── Dockerfile
 │   ├── server.py
@@ -48,6 +68,7 @@ Each episode is scored on `[0, 100]`:
 │   ├── README.md
 │   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
 │   └── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
+├── scripts/                   # Dataset layout verification utilities
 ├── src/vtla_bench/benchmark/  # Public scoring rules, S1–S7 YAML specs, judge & evidence modules
 ├── tests/                     # Pytest suite for public scoring rules & golden fixtures
 ├── docs/                      # Public Chinese specification, quickstart & agentic policy guide
@@ -65,7 +86,15 @@ pip install -e ".[test,protocol]"
 pytest
 ```
 
-### 2. Run & Verify the Starter Policy Container
+### 2. Download & Verify the Official Dataset
+```bash
+pip install -U modelscope
+modelscope download --dataset luban-arena/vtla-bench-dataset --local_dir ./vtla_data
+# Unzip S1–S7 archives into ./vtla_data/<task_slug>/, then verify:
+python3 scripts/verify_dataset.py --data-root ./vtla_data
+```
+
+### 3. Run & Verify the Starter Policy Container
 ```bash
 docker build -t vtla-starter:v1 -f starter/Dockerfile starter/
 docker run --rm -d --name vtla-starter --network none --read-only --tmpfs /tmp \
@@ -75,13 +104,27 @@ python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tac
 docker rm -f vtla-starter
 ```
 
-### 3. Train & Submit an Official Baseline
-See [baselines/README.md](baselines/README.md) for ModelScope dataset download, `ACT-Touch` / `ACT-Vision` / `SmolVLA-Touch` / `SmolVLA-Vision` training commands, and container submission to https://bench.luban.tech.
+### 4. Train & Submit an Official Baseline
+See [baselines/README.md](baselines/README.md) for `ACT-Touch` / `ACT-Vision` / `SmolVLA-Touch` / `SmolVLA-Vision` training commands and container submission to https://bench.luban.tech.
 
 ---
 
+## Citation
+
+If you find VTLA-Bench or its baselines useful in your research, please cite:
+
+```bibtex
+@misc{vtlabench2026evolabs,
+  title        = {VTLA-Bench: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
+  author       = {EvoLabs Team},
+  year         = {2026},
+  howpublished = {\url{https://bench.luban.tech}},
+  note         = {GitHub: \url{https://github.com/luban-arena/vtla-bench}}
+}
+```
+
 ## License & Attribution
 
-- **Code** (`starter/`, `baselines/`, `src/`, `tests/`): [Apache License 2.0](LICENSE) (`Copyright 2026 EvoLabs`).
+- **Code** (`starter/`, `baselines/`, `scripts/`, `src/`, `tests/`): [Apache License 2.0](LICENSE) (`Copyright 2026 EvoLabs`).
 - **Public Documentation** (`docs/`): [CC-BY-4.0](docs/LICENSE.md).
 - **Third-Party Notices**: See [NOTICE](NOTICE) for attributions to OpenPI (Apache-2.0), `msgpack-numpy` (BSD-3-Clause), LeRobot (Apache-2.0), and SmolVLM2 (Apache-2.0).
