@@ -48,10 +48,10 @@ All official baselines are trained strictly offline on the public 350-episode da
 | Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | *Scripted Oracle Ref* | *Privileged Simulation* | *95.3* | — | — | — | — | — | — | — |
-| **SmolVLA-Touch** | Vision + Proprio + Tactile | **1.157** | 0.90 | 1.50 | 0.00 | 0.00 | 0.00 | 3.00 | 2.70 |
+| **ACT-Vision** | Vision + Proprio | **5.072** | 0.90 | 0.60 | 1.80 | 0.45 | 21.03 | 5.03 | 5.70 |
+| **ACT-Touch** | Vision + Proprio + Tactile | **4.725** | **3.30** | **0.90** | 0.45 | 0.45 | 10.95 | 3.67 | **13.35** |
+| **SmolVLA-Touch** | Vision + Proprio + Tactile | **1.157** | 0.90 | **1.50** | 0.00 | 0.00 | 0.00 | 3.00 | 2.70 |
 | **SmolVLA-Vision** | Vision + Proprio | **0.954** | 0.38 | 0.90 | 0.00 | 0.00 | 0.00 | 2.40 | 3.00 |
-| **ACT-Touch** | Vision + Proprio + Tactile | *evaluating* | — | — | — | — | — | — | — |
-| **ACT-Vision** | Vision + Proprio | *queued* | — | — | — | — | — | — | — |
 
 ---
 
@@ -69,6 +69,7 @@ All official baselines are trained strictly offline on the public 350-episode da
 │   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
 │   └── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
 ├── scripts/                   # Dataset layout verification utilities
+├── tools/vtla-policy-check/   # Full static + offline Docker sandbox security checker CLI
 ├── src/vtla_bench/benchmark/  # Public scoring rules, S1–S7 YAML specs, judge & evidence modules
 ├── tests/                     # Pytest suite for public scoring rules & golden fixtures
 ├── docs/                      # Public Chinese specification, quickstart & agentic policy guide
@@ -102,6 +103,10 @@ docker run --rm -d --name vtla-starter --network none --read-only --tmpfs /tmp \
 
 python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tactile
 docker rm -f vtla-starter
+
+# Optional: full static OCI label, non-root UID, 30GB limit & isolated --internal sandbox check
+pip install -e ./tools/vtla-policy-check
+vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --gpus none
 ```
 
 ### 4. Train & Submit an Official Baseline

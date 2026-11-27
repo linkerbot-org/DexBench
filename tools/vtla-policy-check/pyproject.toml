@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vtla-policy-check"
+version = "0.1.0"
+description = "Offline OCI image and evolabs.vtla.policy.v1 protocol checker"
+license = "Apache-2.0"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "msgpack>=1.0.5,<2",
+  "websockets>=14,<16",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+vtla-policy-check = "vtla_policy_check.cli:main"
+vtla-policy-reference = "vtla_policy_check.reference_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+vtla_policy_check = ["contracts/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

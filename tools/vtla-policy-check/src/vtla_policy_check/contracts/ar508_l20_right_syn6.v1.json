@@ -1,0 +1,75 @@
+{
+  "schema": "evolabs.vtla.embodiment.v1",
+  "id": "ar508_l20_right_syn6.v1",
+  "workcell": "ar508_l25",
+  "control_hz": 30,
+  "action_semantics": "absolute_joint_position_rad",
+  "joint_names": [
+    "arm_right_AR5_5_08R_W4C4A6_joint_1",
+    "arm_right_AR5_5_08R_W4C4A6_joint_2",
+    "arm_right_AR5_5_08R_W4C4A6_joint_3",
+    "arm_right_AR5_5_08R_W4C4A6_joint_4",
+    "arm_right_AR5_5_08R_W4C4A6_joint_5",
+    "arm_right_AR5_5_08R_W4C4A6_joint_6",
+    "arm_right_AR5_5_08R_W4C4A6_joint_7",
+    "rh_thumb_cmc_yaw",
+    "rh_thumb_cmc_pitch",
+    "rh_index_mcp_pitch",
+    "rh_middle_mcp_pitch",
+    "rh_ring_mcp_pitch",
+    "rh_pinky_mcp_pitch"
+  ],
+  "tactile_sides": [
+    "right"
+  ],
+  "tactile_fingers": [
+    "Thumb",
+    "Index",
+    "Middle",
+    "Ring",
+    "Little"
+  ],
+  "hands": {
+    "right": {
+      "model": "l20",
+      "tactile_grid": [
+        12,
+        6
+      ],
+      "projection": {
+        "coupled": {
+          "rh_thumb_mcp": {
+            "leader": "rh_thumb_cmc_pitch",
+            "ratio": 1.506024
+          },
+          "rh_thumb_cmc_roll": {
+            "leader": "rh_thumb_cmc_yaw",
+            "ratio": 0.88535
+          },
+          "rh_index_pip": {
+            "leader": "rh_index_mcp_pitch",
+            "ratio": 1.434426
+          },
+          "rh_middle_pip": {
+            "leader": "rh_middle_mcp_pitch",
+            "ratio": 1.434426
+          },
+          "rh_ring_pip": {
+            "leader": "rh_ring_mcp_pitch",
+            "ratio": 1.434426
+          },
+          "rh_pinky_pip": {
+            "leader": "rh_pinky_mcp_pitch",
+            "ratio": 1.434426
+          }
+        },
+        "fixed": {
+          "rh_index_mcp_roll": 0.0,
+          "rh_middle_mcp_roll": 0.0,
+          "rh_ring_mcp_roll": 0.0,
+          "rh_pinky_mcp_roll": 0.0
+        }
+      }
+    }
+  }
+}

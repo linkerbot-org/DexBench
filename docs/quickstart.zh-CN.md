@@ -56,7 +56,7 @@ vtla-policy-check vtla-reference-policy:l20-bimanual \
 
 ## 3. 从参考模板接入自己的策略镜像
 
-以 [`tools/vtla-policy-check/reference/Dockerfile`](../../../tools/vtla-policy-check/reference/Dockerfile) 为最小模板：
+以 [`tools/vtla-policy-check/reference/Dockerfile`](../tools/vtla-policy-check/reference/Dockerfile) 为最小模板：
 
 ```dockerfile
 FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704
@@ -85,7 +85,7 @@ ENTRYPOINT ["python", "-m", "vtla_policy_check.reference_server"]
 - **监听与入口**：必须声明非 root 数字或命名 `USER`，并提供 `ENTRYPOINT` 或 `CMD`；服务监听 `0.0.0.0:${VTLA_PORT}`（缺省 `8000`），每条连接先发一帧固定字节的 MessagePack `metadata`，再循环收观测回动作。
 - **只读根文件系统**：沙箱以 `readOnlyRootFilesystem: true`、UID `65532:65532`、`drop ALL capabilities` 运行，仅 `/tmp`（上限 8 GiB）可写；请将 `HOME`、`XDG_CACHE_HOME` 等指向 `/tmp`。
 - **GPU 声明**：需要单卡推理的策略请将标签设为 `org.evolabs.vtla.gpu-count=1`（缺省未写时按 `1` 处理，平台当前上限为 `1`），并按 `VTLA_DEVICE` 选择设备；`gpu-count=0` 的镜像在托管沙箱中会被注入 `NVIDIA_VISIBLE_DEVICES=void`，看不到宿主 GPU。
-- **基础镜像模板与第三方条款**：`tools/vtla-policy-check/base-images/` 下的 LeRobot / OpenPI 构建文件当前为待法务最终放行的本地构建模板，不是已托管分发的基础镜像。其中 OpenPI 模板**不分发 PaliGemma tokenizer**，构建方需自行从官方渠道获取并接受 Gemma Terms 后放入 `/opt/vtla/paligemma_tokenizer.model`（固定校验 SHA-256 `8986bb4f423f07f8c7f70d0dbe3526fb2316056c17bae71b1ea975e77a168fc6`）。
+- **开源脚手架与官方基线**：可直接使用仓库根目录下的 [`starter/`](../starter/) 作为最小 GPU/CPU 策略模板，或参考 [`baselines/`](../baselines/) 中 `ACT` 与 `SmolVLA` 的完整训练及推理容器实现。
 - **宿主驱动兼容（待公布矩阵 D1）**：请勿仅根据本机 GPU 可运行推断线上节点兼容；正式开放时以提交页公布的评测节点 GPU 型号与最低 NVIDIA 驱动版本矩阵为准。
 
 ## 4. 自检自有本地镜像

@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Gemma tokenizer 由构建方自行从官方渠道获取，不进入 r2 发布源。
+base-images/openpi/paligemma_tokenizer.model
+
+# LeRobot 源码归档（16 MB）按 base-images/openpi/provenance.json 的 URL 与 SHA256 下载，不入库。
+base-images/openpi/lerobot-*.tar.gz

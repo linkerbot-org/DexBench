@@ -1,0 +1,62 @@
+{
+  "schema": "evolabs.vtla.embodiment.v1",
+  "id": "ar508_o6_bimanual.v1",
+  "workcell": "ar508_o6",
+  "control_hz": 30,
+  "action_semantics": "absolute_joint_position_rad",
+  "joint_names": [
+    "arm_left_AR5_5_08L_W4C4A6_joint_1",
+    "arm_left_AR5_5_08L_W4C4A6_joint_2",
+    "arm_left_AR5_5_08L_W4C4A6_joint_3",
+    "arm_left_AR5_5_08L_W4C4A6_joint_4",
+    "arm_left_AR5_5_08L_W4C4A6_joint_5",
+    "arm_left_AR5_5_08L_W4C4A6_joint_6",
+    "arm_left_AR5_5_08L_W4C4A6_joint_7",
+    "arm_right_AR5_5_08R_W4C4A6_joint_1",
+    "arm_right_AR5_5_08R_W4C4A6_joint_2",
+    "arm_right_AR5_5_08R_W4C4A6_joint_3",
+    "arm_right_AR5_5_08R_W4C4A6_joint_4",
+    "arm_right_AR5_5_08R_W4C4A6_joint_5",
+    "arm_right_AR5_5_08R_W4C4A6_joint_6",
+    "arm_right_AR5_5_08R_W4C4A6_joint_7",
+    "lh_thumb_cmc_pitch",
+    "lh_thumb_cmc_yaw",
+    "lh_index_mcp_pitch",
+    "lh_middle_mcp_pitch",
+    "lh_ring_mcp_pitch",
+    "lh_pinky_mcp_pitch",
+    "rh_thumb_cmc_pitch",
+    "rh_thumb_cmc_yaw",
+    "rh_index_mcp_pitch",
+    "rh_middle_mcp_pitch",
+    "rh_ring_mcp_pitch",
+    "rh_pinky_mcp_pitch"
+  ],
+  "tactile_sides": [
+    "left",
+    "right"
+  ],
+  "tactile_fingers": [
+    "Thumb",
+    "Index",
+    "Middle",
+    "Ring",
+    "Little"
+  ],
+  "hands": {
+    "left": {
+      "model": "o6",
+      "tactile_grid": [
+        10,
+        4
+      ]
+    },
+    "right": {
+      "model": "o6",
+      "tactile_grid": [
+        10,
+        4
+      ]
+    }
+  }
+}
