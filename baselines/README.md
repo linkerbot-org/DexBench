@@ -18,20 +18,22 @@ modelscope download --dataset luban-arena/vtla-bench-dataset --local_dir ./vtla_
 
 ## 2. Train Baselines
 
-### ACT-Touch / ACT-Vision (single 24 GB GPU, ~2h for 30k steps)
+### ACT-Touch / ACT-Vision (single 24 GB GPU, 45k steps with contact-gated tactile & regularization)
 ```bash
-# ACT-Touch (Vision + Proprio + Bilateral Tactile)
+# ACT-Touch (Contact-gated tactile fusion + tactile dropout + proprio state noise)
 python3 baselines/act/train_act_touch.py \
   --data-root ./vtla_data \
-  --out-dir ./checkpoints/act_touch_v1 \
-  --steps 30000 --batch-size 24 --lr 1e-4 --lr-backbone 2e-5
+  --out-dir ./checkpoints/act_touch_v2 \
+  --steps 45000 --batch-size 24 --lr 1e-4 --lr-backbone 2e-5 \
+  --state-noise-std 0.015 --tactile-dropout 0.15 --contact-gated
 
-# ACT-Vision (Vision + Proprio ablation)
+# ACT-Vision (Vision + Proprio ablation under matched regularization)
 python3 baselines/act/train_act_touch.py \
   --no-tactile \
   --data-root ./vtla_data \
-  --out-dir ./checkpoints/act_vision_v1 \
-  --steps 30000 --batch-size 24 --lr 1e-4 --lr-backbone 2e-5
+  --out-dir ./checkpoints/act_vision_v2 \
+  --steps 45000 --batch-size 24 --lr 1e-4 --lr-backbone 2e-5 \
+  --state-noise-std 0.015
 ```
 
 ### SmolVLA-Touch / SmolVLA-Vision

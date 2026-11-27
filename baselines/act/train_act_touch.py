@@ -207,12 +207,18 @@ class ACTTouch(nn.Module):
         vision_backbone: str = "resnet18",
         dim_model: int = 512,
         kl_weight: float = 10.0,
+        state_noise_std: float = 0.0,
+        tactile_dropout: float = 0.0,
+        contact_gated: bool = False,
     ) -> None:
         super().__init__()
         self.use_tactile = bool(use_tactile)
         self.tactile_history = int(tactile_history)
         self.chunk_size = int(chunk_size)
         self.image_size = int(image_size)
+        self.state_noise_std = float(state_noise_std)
+        self.tactile_dropout = float(tactile_dropout)
+        self.contact_gated = bool(contact_gated)
         state_dim = STATE_DIM + (TACTILE_LATENT if self.use_tactile else 0) + TASK_DIM
 
         cfg = ACTConfig(
@@ -249,11 +255,19 @@ class ACTTouch(nn.Module):
 
     def _build_state(self, batch: dict, device: torch.device) -> torch.Tensor:
         state = batch["state"].to(device, non_blocking=True)
+        if self.training and self.state_noise_std > 0.0:
+            state = state + self.state_noise_std * torch.randn_like(state)
         task_oh = batch["task_onehot"].to(device, non_blocking=True)
         if self.use_tactile and self.tactile_encoder is not None:
             tac = batch["tactile"].to(device, non_blocking=True)
             tac_valid = batch["tactile_valid"].to(device, non_blocking=True)
             tac_latent = self.tactile_encoder(tac, tac_valid)
+            if self.contact_gated:
+                has_contact = (tac.abs().amax(dim=(1, 2, 3, 4, 5)) > 0).to(tac_latent.dtype).unsqueeze(-1)
+                tac_latent = tac_latent * has_contact
+            if self.training and self.tactile_dropout > 0.0:
+                keep = (torch.rand((tac_latent.shape[0], 1), device=device) >= self.tactile_dropout).to(tac_latent.dtype)
+                tac_latent = tac_latent * keep
             return torch.cat([state, tac_latent, task_oh], dim=-1)
         return torch.cat([state, task_oh], dim=-1)
 
@@ -316,6 +330,9 @@ def main() -> None:
     ap.add_argument("--tactile-history", type=int, default=8)
     ap.add_argument("--kl-weight", type=float, default=10.0)
     ap.add_argument("--no-tactile", action="store_true")
+    ap.add_argument("--state-noise-std", type=float, default=0.0)
+    ap.add_argument("--tactile-dropout", type=float, default=0.0)
+    ap.add_argument("--contact-gated", action="store_true")
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--val-every", type=int, default=1000)
     ap.add_argument("--save-every", type=int, default=5000)
@@ -354,6 +371,9 @@ def main() -> None:
         tactile_history=args.tactile_history,
         use_tactile=not args.no_tactile,
         kl_weight=args.kl_weight,
+        state_noise_std=args.state_noise_std,
+        tactile_dropout=args.tactile_dropout,
+        contact_gated=args.contact_gated,
     ).to(device)
 
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)

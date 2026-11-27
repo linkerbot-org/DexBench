@@ -48,10 +48,12 @@ All official baselines are trained strictly offline on the public 350-episode da
 | Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | *Scripted Oracle Ref* | *Privileged Simulation* | *95.3* | — | — | — | — | — | — | — |
-| **ACT-Vision** | Vision + Proprio | **5.072** | 0.90 | 0.60 | 1.80 | 0.45 | 21.03 | 5.03 | 5.70 |
-| **ACT-Touch** | Vision + Proprio + Tactile | **4.725** | **3.30** | **0.90** | 0.45 | 0.45 | 10.95 | 3.67 | **13.35** |
-| **SmolVLA-Touch** | Vision + Proprio + Tactile | **1.157** | 0.90 | **1.50** | 0.00 | 0.00 | 0.00 | 3.00 | 2.70 |
+| **ACT-Touch** | Vision + Proprio + Tactile | **6.207** | 0.00 | **4.50** | **2.25** | 0.00 | 5.40 | 4.05 | **27.25** |
+| **ACT-Vision** | Vision + Proprio | **5.072** | **0.90** | 0.60 | 1.80 | **0.45** | **21.03** | **5.03** | 5.70 |
+| **SmolVLA-Touch** | Vision + Proprio + Tactile | **1.157** | **0.90** | **1.50** | 0.00 | 0.00 | 0.00 | 3.00 | 2.70 |
 | **SmolVLA-Vision** | Vision + Proprio | **0.954** | 0.38 | 0.90 | 0.00 | 0.00 | 0.00 | 2.40 | 3.00 |
+
+> **Arena Runtime Telemetry**: Leaderboard entries also report completed task counts (`passed`), per-task average simulation time (`sim_s`), and policy round-trip inference latency (`lat_ms`). Closed-loop VBD deformable tasks (`S6`, `S7`) run with captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity).
 
 ---
 

@@ -128,6 +128,7 @@ class ACTArenaModel(nn.Module):
         ckpt_args = ckpt.get("args") or {}
         self.stats = ckpt["stats"]
         self.use_tactile = not bool(ckpt_args.get("no_tactile", False))
+        self.contact_gated = bool(ckpt_args.get("contact_gated", False))
         self.image_size = int(ckpt_args.get("image_size", 384))
         self.chunk_size = int(ckpt_args.get("chunk_size", 50))
         self.tactile_history = int(ckpt_args.get("tactile_history", 8))
@@ -199,10 +200,14 @@ class ACTArenaModel(nn.Module):
             n = len(cur)
             tac_win[H - n :] = np.stack(cur, axis=0)
             tac_valid[H - n :] = 1.0
+            tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
             tac_latent = self.tactile_encoder(
-                torch.from_numpy(tac_win).unsqueeze(0).to(self.device),
+                tac_t,
                 torch.from_numpy(tac_valid).unsqueeze(0).to(self.device),
             )
+            if self.contact_gated:
+                has_contact = (tac_t.abs().amax(dim=(1, 2, 3, 4, 5)) > 0).to(tac_latent.dtype).unsqueeze(-1)
+                tac_latent = tac_latent * has_contact
             combined_state = torch.cat([state_t, tac_latent, task_t], dim=-1)
         else:
             combined_state = torch.cat([state_t, task_t], dim=-1)
