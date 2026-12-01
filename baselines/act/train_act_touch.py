@@ -66,25 +66,30 @@ class VTLAACTDataset(Dataset):
         split: str = "train",
         chunk_size: int = 50,
         tactile_history: int = 8,
+        tactile_stride: int = 1,
+        edge_pad_tactile: bool = False,
         epoch_samples: int = 32000,
         seed: int = 42,
+        tasks: list[str] | None = None,
+        stats_override: dict | None = None,
+        recompute_stats: bool = False,
     ) -> None:
         self.data_root = data_root
         self.split = split
         self.chunk_size = chunk_size
         self.tactile_history = tactile_history
+        self.tactile_stride = max(1, int(tactile_stride))
+        self.edge_pad_tactile = bool(edge_pad_tactile)
         self.epoch_samples = epoch_samples
 
         idx_doc = json.loads((data_root / "index.json").read_text())
-        self.stats = idx_doc["stats"]
-        self.state_mean = np.asarray(self.stats["state_mean"], dtype=np.float32)
-        self.state_std = np.asarray(self.stats["state_std"], dtype=np.float32)
-        self.action_mean = np.asarray(self.stats["action_mean"], dtype=np.float32)
-        self.action_std = np.asarray(self.stats["action_std"], dtype=np.float32)
-
-        self.episodes = [e for e in idx_doc["episodes"] if e["split"] == split]
+        allowed_tasks = set(tasks) if tasks else None
+        self.episodes = [
+            e for e in idx_doc["episodes"]
+            if e["split"] == split and (allowed_tasks is None or e["task_id"] in allowed_tasks)
+        ]
         if not self.episodes:
-            raise ValueError(f"No episodes found for split={split} in {data_root}")
+            raise ValueError(f"No episodes found for split={split} tasks={tasks} in {data_root}")
 
         self.by_task: dict[str, list[dict]] = {}
         for ep in self.episodes:
@@ -99,6 +104,24 @@ class VTLAACTDataset(Dataset):
                 "action": d["action"].astype(np.float32),
                 "tactile": d["tactile"].astype(np.uint8),
             }
+
+        if stats_override is not None:
+            self.stats = stats_override
+        elif recompute_stats and split == "train":
+            all_s = np.concatenate([v["state"] for v in self.traj_cache.values()], axis=0)
+            all_a = np.concatenate([v["action"] for v in self.traj_cache.values()], axis=0)
+            self.stats = {
+                "state_mean": all_s.mean(axis=0).astype(np.float32).tolist(),
+                "state_std": np.maximum(all_s.std(axis=0), 1e-2).astype(np.float32).tolist(),
+                "action_mean": all_a.mean(axis=0).astype(np.float32).tolist(),
+                "action_std": np.maximum(all_a.std(axis=0), 1e-2).astype(np.float32).tolist(),
+            }
+        else:
+            self.stats = idx_doc["stats"]
+        self.state_mean = np.asarray(self.stats["state_mean"], dtype=np.float32)
+        self.state_std = np.asarray(self.stats["state_std"], dtype=np.float32)
+        self.action_mean = np.asarray(self.stats["action_mean"], dtype=np.float32)
+        self.action_std = np.asarray(self.stats["action_std"], dtype=np.float32)
 
         self.val_pairs: list[tuple[dict, int]] = []
         if split != "train":
@@ -130,11 +153,15 @@ class VTLAACTDataset(Dataset):
         task_oh[TASK_TO_IDX[ep["task_id"]]] = 1.0
 
         H = self.tactile_history
+        S = self.tactile_stride
         tac_win = np.zeros((H, 2, 5, 12, 6), dtype=np.float32)
         tac_valid = np.zeros((H,), dtype=np.float32)
         for h in range(H):
-            src_t = t - (H - 1 - h)
-            if src_t >= 0:
+            src_t = t - S * (H - 1 - h)
+            if self.edge_pad_tactile:
+                tac_win[h] = traj["tactile"][max(0, src_t)].astype(np.float32) / TACTILE_NORM_SCALE
+                tac_valid[h] = 1.0
+            elif src_t >= 0:
                 tac_win[h] = traj["tactile"][src_t].astype(np.float32) / TACTILE_NORM_SCALE
                 tac_valid[h] = 1.0
 
@@ -196,6 +223,46 @@ class TactileEncoder(nn.Module):
         return self.temporal(cat)
 
 
+class TactileTokenEncoder(nn.Module):
+    """Zero-anchored spatial-temporal tactile encoder for independent Transformer token fusion."""
+
+    def __init__(self, history: int = 4, latent_dim: int = TACTILE_LATENT) -> None:
+        super().__init__()
+        self.history = int(history)
+        self.spatial = nn.Sequential(
+            nn.Conv2d(10, 32, kernel_size=3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(32, 32, kernel_size=3, stride=2, padding=1),
+            nn.SiLU(),
+            nn.AdaptiveAvgPool2d((2, 2)),
+            nn.Flatten(),
+            nn.Linear(128, 64),
+            nn.SiLU(),
+        )
+        self.temporal = nn.Sequential(
+            nn.Linear(history * 84, 128),
+            nn.LayerNorm(128),
+            nn.SiLU(),
+            nn.Linear(128, latent_dim),
+        )
+        nn.init.normal_(self.temporal[-1].weight, mean=0.0, std=0.01)
+        nn.init.zeros_(self.temporal[-1].bias)
+
+    def _encode_raw(self, tactile: torch.Tensor) -> torch.Tensor:
+        B, H = tactile.shape[:2]
+        x = tactile.reshape(B * H, 10, 12, 6)
+        conv_feat = self.spatial(x)
+        ch_mean = x.mean(dim=(2, 3))
+        ch_max = x.amax(dim=(2, 3))
+        feat = torch.cat([conv_feat, ch_mean, ch_max], dim=-1).reshape(B, H * 84)
+        return self.temporal(feat)
+
+    def forward(self, tactile: torch.Tensor, valid: torch.Tensor | None = None) -> torch.Tensor:
+        z = self._encode_raw(tactile)
+        z0 = self._encode_raw(torch.zeros_like(tactile[:1]))
+        return torch.tanh(z - z0)
+
+
 class ACTTouch(nn.Module):
     def __init__(
         self,
@@ -204,22 +271,45 @@ class ACTTouch(nn.Module):
         chunk_size: int = 50,
         tactile_history: int = 8,
         use_tactile: bool = True,
+        tactile_fusion: str = "concat",
         vision_backbone: str = "resnet18",
         dim_model: int = 512,
         kl_weight: float = 10.0,
         state_noise_std: float = 0.0,
         tactile_dropout: float = 0.0,
         contact_gated: bool = False,
+        tactile_scale_jitter: float = 0.0,
+        tactile_finger_dropout: float = 0.0,
     ) -> None:
         super().__init__()
         self.use_tactile = bool(use_tactile)
+        self.tactile_fusion = str(tactile_fusion)
         self.tactile_history = int(tactile_history)
         self.chunk_size = int(chunk_size)
         self.image_size = int(image_size)
         self.state_noise_std = float(state_noise_std)
         self.tactile_dropout = float(tactile_dropout)
         self.contact_gated = bool(contact_gated)
-        state_dim = STATE_DIM + (TACTILE_LATENT if self.use_tactile else 0) + TASK_DIM
+        self.tactile_scale_jitter = float(tactile_scale_jitter)
+        self.tactile_finger_dropout = float(tactile_finger_dropout)
+
+        use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
+        state_dim = STATE_DIM + (TACTILE_LATENT if (self.use_tactile and not use_token_fusion) else 0) + TASK_DIM
+        input_features = {
+            "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
+            **{
+                f"observation.images.{cam}": PolicyFeature(
+                    type=FeatureType.VISUAL, shape=(3, image_size, image_size)
+                )
+                for cam in CAMERAS
+            },
+        }
+        norm_keys = ["VISUAL", "STATE", "ACTION"]
+        if use_token_fusion:
+            input_features["observation.environment_state"] = PolicyFeature(
+                type=FeatureType.ENV, shape=(TACTILE_LATENT,)
+            )
+            norm_keys.append("ENV")
 
         cfg = ACTConfig(
             chunk_size=chunk_size,
@@ -236,48 +326,60 @@ class ACTTouch(nn.Module):
             n_vae_encoder_layers=4,
             dropout=0.1,
             kl_weight=kl_weight,
-            input_features={
-                "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
-                **{
-                    f"observation.images.{cam}": PolicyFeature(
-                        type=FeatureType.VISUAL, shape=(3, image_size, image_size)
-                    )
-                    for cam in CAMERAS
-                },
-            },
+            input_features=input_features,
             output_features={"action": PolicyFeature(type=FeatureType.ACTION, shape=(ACTION_DIM,))},
-            normalization_mapping={k: NormalizationMode.IDENTITY for k in ("VISUAL", "STATE", "ACTION")},
+            normalization_mapping={k: NormalizationMode.IDENTITY for k in norm_keys},
         )
         self.policy = ACTPolicy(cfg)
-        self.tactile_encoder = (
-            TactileEncoder(history=tactile_history, latent_dim=TACTILE_LATENT) if self.use_tactile else None
-        )
+        if not self.use_tactile:
+            self.tactile_encoder = None
+        elif use_token_fusion:
+            self.tactile_encoder = TactileTokenEncoder(history=tactile_history, latent_dim=TACTILE_LATENT)
+            nn.init.normal_(self.policy.model.encoder_env_state_input_proj.weight, mean=0.0, std=0.02)
+            nn.init.zeros_(self.policy.model.encoder_env_state_input_proj.bias)
+        else:
+            self.tactile_encoder = TactileEncoder(history=tactile_history, latent_dim=TACTILE_LATENT)
 
-    def _build_state(self, batch: dict, device: torch.device) -> torch.Tensor:
+    def _build_obs(self, batch: dict, device: torch.device) -> dict[str, torch.Tensor]:
         state = batch["state"].to(device, non_blocking=True)
         if self.training and self.state_noise_std > 0.0:
             state = state + self.state_noise_std * torch.randn_like(state)
         task_oh = batch["task_onehot"].to(device, non_blocking=True)
+        out: dict[str, torch.Tensor] = {}
         if self.use_tactile and self.tactile_encoder is not None:
             tac = batch["tactile"].to(device, non_blocking=True)
-            tac_valid = batch["tactile_valid"].to(device, non_blocking=True)
-            tac_latent = self.tactile_encoder(tac, tac_valid)
-            if self.contact_gated:
-                has_contact = (tac.abs().amax(dim=(1, 2, 3, 4, 5)) > 0).to(tac_latent.dtype).unsqueeze(-1)
-                tac_latent = tac_latent * has_contact
-            if self.training and self.tactile_dropout > 0.0:
-                keep = (torch.rand((tac_latent.shape[0], 1), device=device) >= self.tactile_dropout).to(tac_latent.dtype)
-                tac_latent = tac_latent * keep
-            return torch.cat([state, tac_latent, task_oh], dim=-1)
-        return torch.cat([state, task_oh], dim=-1)
+            if self.training and self.tactile_finger_dropout > 0.0:
+                # Independent per-finger dropout across (B, 1, 2, 5, 1, 1) to resist VBD single-finger contact jitter
+                f_keep = (torch.rand((tac.shape[0], 1, 2, 5, 1, 1), device=device) >= self.tactile_finger_dropout).to(tac.dtype)
+                tac = tac * f_keep
+            if self.training and self.tactile_scale_jitter > 0.0:
+                scale = 1.0 + (2.0 * torch.rand((tac.shape[0], 1, 1, 1, 1, 1), device=device, dtype=tac.dtype) - 1.0) * self.tactile_scale_jitter
+                tac = tac * scale
+            if self.tactile_fusion == "token":
+                tac_latent = self.tactile_encoder(tac)
+                if self.training and self.tactile_dropout > 0.0:
+                    keep = (torch.rand((tac_latent.shape[0], 1), device=device) >= self.tactile_dropout).to(tac_latent.dtype)
+                    tac_latent = tac_latent * keep
+                out["observation.state"] = torch.cat([state, task_oh], dim=-1)
+                out["observation.environment_state"] = tac_latent
+            else:
+                tac_valid = batch["tactile_valid"].to(device, non_blocking=True)
+                tac_latent = self.tactile_encoder(tac, tac_valid)
+                if self.contact_gated:
+                    has_contact = (tac.abs().amax(dim=(1, 2, 3, 4, 5)) > 0).to(tac_latent.dtype).unsqueeze(-1)
+                    tac_latent = tac_latent * has_contact
+                if self.training and self.tactile_dropout > 0.0:
+                    keep = (torch.rand((tac_latent.shape[0], 1), device=device) >= self.tactile_dropout).to(tac_latent.dtype)
+                    tac_latent = tac_latent * keep
+                out["observation.state"] = torch.cat([state, tac_latent, task_oh], dim=-1)
+        else:
+            out["observation.state"] = torch.cat([state, task_oh], dim=-1)
+        return out
 
     def forward_loss(self, batch: dict, device: torch.device) -> tuple[torch.Tensor, dict]:
-        combined_state = self._build_state(batch, device)
-        policy_batch = {
-            "observation.state": combined_state,
-            "action": batch["action"].to(device, non_blocking=True),
-            "action_is_pad": batch["action_is_pad"].to(device, non_blocking=True),
-        }
+        policy_batch = self._build_obs(batch, device)
+        policy_batch["action"] = batch["action"].to(device, non_blocking=True)
+        policy_batch["action_is_pad"] = batch["action_is_pad"].to(device, non_blocking=True)
         for cam in CAMERAS:
             k = f"observation.images.{cam}"
             policy_batch[k] = batch[k].to(device, non_blocking=True)
@@ -286,8 +388,7 @@ class ACTTouch(nn.Module):
 
     @torch.inference_mode()
     def eval_l1(self, batch: dict, device: torch.device) -> float:
-        combined_state = self._build_state(batch, device)
-        policy_batch = {"observation.state": combined_state}
+        policy_batch = self._build_obs(batch, device)
         for cam in CAMERAS:
             k = f"observation.images.{cam}"
             policy_batch[k] = batch[k].to(device, non_blocking=True)
@@ -317,7 +418,7 @@ def save_checkpoint(path: Path, model: ACTTouch, step: int, val_loss: float | No
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", type=Path, default=Path("./vtla_data"))
-    ap.add_argument("--out-dir", type=Path, default=Path("./checkpoints/act_touch_v1"))
+    ap.add_argument("--out-dir", type=Path, default=Path("./checkpoints/act_touch_pub350"))
     ap.add_argument("--steps", type=int, default=30000)
     ap.add_argument("--batch-size", type=int, default=24)
     ap.add_argument("--lr", type=float, default=1e-4)
@@ -328,6 +429,10 @@ def main() -> None:
     ap.add_argument("--image-size", type=int, default=384)
     ap.add_argument("--chunk-size", type=int, default=50)
     ap.add_argument("--tactile-history", type=int, default=8)
+    ap.add_argument("--tactile-stride", type=int, default=1)
+    ap.add_argument("--tactile-fusion", type=str, default="concat", choices=("concat", "token"))
+    ap.add_argument("--tactile-scale-jitter", type=float, default=0.0)
+    ap.add_argument("--tactile-finger-dropout", type=float, default=0.0)
     ap.add_argument("--kl-weight", type=float, default=10.0)
     ap.add_argument("--no-tactile", action="store_true")
     ap.add_argument("--state-noise-std", type=float, default=0.0)
@@ -336,6 +441,8 @@ def main() -> None:
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--val-every", type=int, default=1000)
     ap.add_argument("--save-every", type=int, default=5000)
+    ap.add_argument("--tasks", type=str, default="", help="Comma-separated task subset, e.g. S7 or S3 (empty = all)")
+    ap.add_argument("--recompute-stats", action="store_true", help="Recompute per-subset state/action normalization stats")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -346,16 +453,29 @@ def main() -> None:
     torch.backends.cudnn.allow_tf32 = True
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    task_list = [t.strip().upper() for t in args.tasks.split(",") if t.strip()] or None
+    recompute = bool(args.recompute_stats or (task_list is not None))
+    edge_pad = args.tactile_fusion == "token"
     train_ds = VTLAACTDataset(
         args.data_root, split="train", chunk_size=args.chunk_size,
         tactile_history=args.tactile_history,
+        tactile_stride=args.tactile_stride,
+        edge_pad_tactile=edge_pad,
         epoch_samples=args.steps * args.batch_size + args.batch_size * 4,
         seed=args.seed,
+        tasks=task_list,
+        recompute_stats=recompute,
     )
     val_ds = VTLAACTDataset(
         args.data_root, split="val", chunk_size=args.chunk_size,
-        tactile_history=args.tactile_history, seed=args.seed,
+        tactile_history=args.tactile_history,
+        tactile_stride=args.tactile_stride,
+        edge_pad_tactile=edge_pad,
+        seed=args.seed,
+        tasks=task_list,
+        stats_override=train_ds.stats,
     )
+    print(f"[ACTTouch] tasks={train_ds.task_ids} | train_eps={len(train_ds.episodes)} | val_eps={len(val_ds.episodes)} | recompute_stats={recompute}", flush=True)
     train_loader = DataLoader(
         train_ds, batch_size=args.batch_size, shuffle=True,
         num_workers=args.workers, pin_memory=True, drop_last=True, persistent_workers=args.workers > 0,
@@ -370,14 +490,21 @@ def main() -> None:
         chunk_size=args.chunk_size,
         tactile_history=args.tactile_history,
         use_tactile=not args.no_tactile,
+        tactile_fusion=args.tactile_fusion,
         kl_weight=args.kl_weight,
         state_noise_std=args.state_noise_std,
         tactile_dropout=args.tactile_dropout,
         contact_gated=args.contact_gated,
+        tactile_scale_jitter=args.tactile_scale_jitter,
+        tactile_finger_dropout=args.tactile_finger_dropout,
     ).to(device)
 
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"[ACTTouch] Params: {n_params / 1e6:.2f}M | use_tactile={not args.no_tactile} | device={device}", flush=True)
+    print(
+        f"[ACTTouch] Params: {n_params / 1e6:.2f}M | use_tactile={not args.no_tactile} "
+        f"| fusion={args.tactile_fusion} | H={args.tactile_history} | stride={args.tactile_stride} | device={device}",
+        flush=True,
+    )
 
     backbone_params = [p for n, p in model.named_parameters() if p.requires_grad and "backbone" in n]
     other_params = [p for n, p in model.named_parameters() if p.requires_grad and "backbone" not in n]

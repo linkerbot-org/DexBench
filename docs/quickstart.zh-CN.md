@@ -85,7 +85,7 @@ ENTRYPOINT ["python", "-m", "vtla_policy_check.reference_server"]
 - **监听与入口**：必须声明非 root 数字或命名 `USER`，并提供 `ENTRYPOINT` 或 `CMD`；服务监听 `0.0.0.0:${VTLA_PORT}`（缺省 `8000`），每条连接先发一帧固定字节的 MessagePack `metadata`，再循环收观测回动作。
 - **只读根文件系统**：沙箱以 `readOnlyRootFilesystem: true`、UID `65532:65532`、`drop ALL capabilities` 运行，仅 `/tmp`（上限 8 GiB）可写；请将 `HOME`、`XDG_CACHE_HOME` 等指向 `/tmp`。
 - **GPU 声明**：需要单卡推理的策略请将标签设为 `org.evolabs.vtla.gpu-count=1`（缺省未写时按 `1` 处理，平台当前上限为 `1`），并按 `VTLA_DEVICE` 选择设备；`gpu-count=0` 的镜像在托管沙箱中会被注入 `NVIDIA_VISIBLE_DEVICES=void`，看不到宿主 GPU。
-- **开源脚手架与官方基线**：可直接使用仓库根目录下的 [`starter/`](../starter/) 作为最小 GPU/CPU 策略模板，或参考 [`baselines/`](../baselines/) 中 `ACT` 与 `SmolVLA` 的完整训练及推理容器实现。
+- **官方预构建 CUDA 12.8 公共基础镜像与基线模板**：平台提供预装 PyTorch 2.7 + CUDA 12.8（原生兼容评测节点 RTX PRO 5000 Blackwell）+ LeRobot + `websockets` + `msgpack` 的公共底座 `registry.sim.luban.tech/public/vtla-policy-base:cu128`。可直接基于仓库根目录下的 [`starter/Dockerfile`](../starter/Dockerfile) 在数秒内完成增量打包，或参考 [`baselines/`](../baselines/) 中 `ACT` 与 `SmolVLA`（含 `concat` 接触门控与 `token` 零锚点独立触觉 Token 两种融合架构）的完整训练及推理容器实现。
 - **宿主驱动兼容（待公布矩阵 D1）**：请勿仅根据本机 GPU 可运行推断线上节点兼容；正式开放时以提交页公布的评测节点 GPU 型号与最低 NVIDIA 驱动版本矩阵为准。
 
 ## 4. 自检自有本地镜像

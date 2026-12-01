@@ -83,8 +83,8 @@
 | **S3** | `s3_blind_insertion` | MJWarp 2000Hz | 全黑相机遮挡下靠触觉探孔完成精密轴孔插入。 |
 | **S4** | `s4_bimanual_screw` | MJWarp 2000Hz | 左手稳持瓶身、右手协同旋拧瓶盖至脱离并保持不掉落。 |
 | **S5** | `s5_tactile_handover` | MJWarp 2000Hz | 双手空中交接短棒：接收手未建立稳固接触前递送手不得提前松开。 |
-| **S6** | `s6_vbd_cup_stack` | Newton VBD 200Hz | 双薄壳柔性纸杯轻柔抓取、对准、套叠与释放，严禁捏瘪杯壁。 |
-| **S7** | `s7_vbd_blind_ball_grasp` | Newton VBD 200Hz | 伸入深遮挡料箱盲探抓取高顺应性软球并转移放稳，严禁过度挤压形变。 |
+| **S6** | `s6_vbd_cup_stack` | Newton VBD 200Hz | 双薄壳柔性纸杯轻柔抓取、对准、套叠与释放，严禁捏瘪杯壁（启用 `vbd_soft_contact=True` 闭环软接触触觉反馈，与公开训练集一致）。 |
+| **S7** | `s7_vbd_blind_ball_grasp` | Newton VBD 200Hz | 伸入深遮挡料箱盲探抓取高顺应性软球并转移放稳，严禁过度挤压形变（启用 `vbd_soft_contact=True` 闭环软接触触觉反馈）。 |
 
 全部任务的精确参数、阶段定义与指标说明见源码真源 [`src/vtla_bench/benchmark/config/scene_suites/manipulation_v1.yaml`](../src/vtla_bench/benchmark/config/scene_suites/manipulation_v1.yaml)。
 

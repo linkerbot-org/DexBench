@@ -1,27 +1,29 @@
-ARG BASE_IMAGE=pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
+ARG BASE_IMAGE=registry.sim.luban.tech/public/vtla-policy-base:cu128
 FROM ${BASE_IMAGE}
 
-RUN pip install --no-cache-dir "lerobot==0.3.3" "websockets>=14,<16" "msgpack>=1.0.5,<2" "numpy>=1.26"
-
-ARG CHECKPOINT_FILE=checkpoints/smolvla_best.pt
+ARG CHECKPOINT_FILE=checkpoints/smolvla_touch_pub350/best.pt
 ARG PRETRAINED_DIR=pretrained/smolvla_base
+ARG HF_CACHE_DIR=pretrained/hf_cache
 ARG MODEL_NAME=smolvla-touch
-ARG MODEL_VERSION=v1-s1-s7
+ARG MODEL_VERSION=v4-pub350-s1-s7
 
+USER root
 COPY smolvla_policy_server.py /app/smolvla_policy_server.py
 COPY ${CHECKPOINT_FILE} /opt/models/best.pt
 COPY ${PRETRAINED_DIR} /opt/models/smolvla_base
-RUN chmod -R a+rX /app /opt/models
+COPY ${HF_CACHE_DIR} /opt/hf_cache
+RUN chmod -R a+rX /app/smolvla_policy_server.py /opt/models /opt/hf_cache
 
 ENV VTLA_PORT=8000 \
     HOME=/tmp \
     TMPDIR=/tmp \
+    HF_HOME=/opt/hf_cache \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \
     MODEL_NAME=${MODEL_NAME} \
     MODEL_VERSION=${MODEL_VERSION} \
+    PRETRAINED_DIR=/opt/models/smolvla_base \
     CHECKPOINT_PATH=/opt/models/best.pt \
-    SMOLVLA_BASE_DIR=/opt/models/smolvla_base \
     ACTION_HORIZON=10
 
 USER 65532:65532

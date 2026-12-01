@@ -146,6 +146,62 @@ class TactileEncoder(nn.Module):
         return self.temporal(cat)
 
 
+class TactileTokenEncoder(nn.Module):
+    """Zero-anchored spatial-temporal tactile encoder for independent VLM prefix token fusion."""
+
+    def __init__(self, history: int = 4, latent_dim: int = TACTILE_LATENT) -> None:
+        super().__init__()
+        self.history = int(history)
+        self.spatial = nn.Sequential(
+            nn.Conv2d(10, 32, kernel_size=3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(32, 32, kernel_size=3, stride=2, padding=1),
+            nn.SiLU(),
+            nn.AdaptiveAvgPool2d((2, 2)),
+            nn.Flatten(),
+            nn.Linear(128, 64),
+            nn.SiLU(),
+        )
+        self.temporal = nn.Sequential(
+            nn.Linear(history * 84, 128),
+            nn.LayerNorm(128),
+            nn.SiLU(),
+            nn.Linear(128, latent_dim),
+        )
+
+    def _encode_raw(self, tactile: torch.Tensor) -> torch.Tensor:
+        B, H = tactile.shape[:2]
+        x = tactile.reshape(B * H, 10, 12, 6)
+        conv_feat = self.spatial(x)
+        ch_mean = x.mean(dim=(2, 3))
+        ch_max = x.amax(dim=(2, 3))
+        feat = torch.cat([conv_feat, ch_mean, ch_max], dim=-1).reshape(B, H * 84)
+        return self.temporal(feat)
+
+    def forward(self, tactile: torch.Tensor, valid: torch.Tensor | None = None) -> torch.Tensor:
+        z = self._encode_raw(tactile)
+        z0 = self._encode_raw(torch.zeros_like(tactile[:1]))
+        return torch.tanh(z - z0)
+
+
+class StateAndTactileTokenProj(nn.Module):
+    """Emits [proprio_token, tactile_token] as two independent prefix tokens in SmolVLA."""
+
+    def __init__(self, base_proj: nn.Linear, tac_dim: int = TACTILE_LATENT) -> None:
+        super().__init__()
+        self.base_proj = base_proj
+        self.tac_proj = nn.Linear(tac_dim, base_proj.out_features)
+        self._cur_tac: torch.Tensor | None = None
+
+    def forward(self, state: torch.Tensor) -> torch.Tensor:
+        s_tok = self.base_proj(state)
+        if s_tok.ndim == 2:
+            s_tok = s_tok.unsqueeze(1)
+        assert self._cur_tac is not None
+        t_tok = self.tac_proj(self._cur_tac).unsqueeze(1)
+        return torch.cat([s_tok, t_tok], dim=1)
+
+
 class SmolVLAArenaModel(nn.Module):
     def __init__(
         self,
@@ -158,12 +214,15 @@ class SmolVLAArenaModel(nn.Module):
         ckpt_args = ckpt.get("args") or {}
         self.stats = ckpt["stats"]
         self.use_tactile = not bool(ckpt_args.get("no_tactile", False))
+        self.tactile_fusion = str(ckpt_args.get("tactile_fusion", "concat"))
+        self.contact_gated = bool(ckpt_args.get("contact_gated", False))
         self.image_size = int(ckpt_args.get("image_size", 384))
         self.chunk_size = int(ckpt_args.get("chunk_size", 50))
         self.tactile_history = int(ckpt_args.get("tactile_history", 8))
         vlm_model_name = str(ckpt_args.get("vlm_model_name", "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"))
 
-        state_dim = COMBINED_STATE_DIM if self.use_tactile else STATE_DIM
+        use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
+        state_dim = COMBINED_STATE_DIM if (self.use_tactile and not use_token_fusion) else STATE_DIM
         cfg = PreTrainedConfig.from_pretrained(str(pretrained_dir))
         cfg.input_features = {
             "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
@@ -176,7 +235,7 @@ class SmolVLAArenaModel(nn.Module):
         }
         cfg.output_features = {"action": PolicyFeature(type=FeatureType.ACTION, shape=(ACTION_DIM,))}
         cfg.normalization_mapping = {k: NormalizationMode.IDENTITY for k in ("VISUAL", "STATE", "ACTION")}
-        cfg.max_state_dim = 80 if self.use_tactile else 48
+        cfg.max_state_dim = 80 if (self.use_tactile and not use_token_fusion) else 48
         cfg.max_action_dim = 48
         cfg.vlm_model_name = vlm_model_name
         cfg.load_vlm_weights = False
@@ -195,16 +254,23 @@ class SmolVLAArenaModel(nn.Module):
         loadable = {k: v for k, v in base_sd.items() if k in cur_sd and cur_sd[k].shape == v.shape}
         self.policy.load_state_dict(loadable, strict=False)
 
-        self.tactile_encoder = (
-            TactileEncoder(history=self.tactile_history, latent_dim=TACTILE_LATENT) if self.use_tactile else None
-        )
+        if not self.use_tactile:
+            self.tactile_encoder = None
+        elif use_token_fusion:
+            self.policy.model.state_proj = StateAndTactileTokenProj(
+                self.policy.model.state_proj, tac_dim=TACTILE_LATENT
+            )
+            self.tactile_encoder = TactileTokenEncoder(history=self.tactile_history, latent_dim=TACTILE_LATENT)
+        else:
+            self.tactile_encoder = TactileEncoder(history=self.tactile_history, latent_dim=TACTILE_LATENT)
 
         # Load trained trainable parameters
         trainable_sd = ckpt["trainable_state_dict"]
         missing, unexpected = self.load_state_dict(trainable_sd, strict=False)
         print(
             f"[SmolVLAArena] Loaded checkpoint {checkpoint_path.name} (step={ckpt.get('step')}, "
-            f"use_tactile={self.use_tactile}, loaded={len(trainable_sd)}, unexpected={len(unexpected)})",
+            f"use_tactile={self.use_tactile}, fusion={self.tactile_fusion}, H={self.tactile_history}, "
+            f"loaded={len(trainable_sd)}, unexpected={len(unexpected)})",
             flush=True,
         )
 
@@ -258,16 +324,29 @@ class SmolVLAArenaModel(nn.Module):
             frame_tac = np.stack([left, right], axis=0)  # (2, 5, 12, 6)
             tac_ring.append(frame_tac)
             H = self.tactile_history
-            tac_win = np.zeros((H, 2, 5, 12, 6), dtype=np.float32)
-            tac_valid = np.zeros((H,), dtype=np.float32)
             cur = list(tac_ring)
             n = len(cur)
-            tac_win[H - n :] = np.stack(cur, axis=0)
-            tac_valid[H - n :] = 1.0
-            tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
-            valid_t = torch.from_numpy(tac_valid).unsqueeze(0).to(self.device)
-            tac_latent = self.tactile_encoder(tac_t, valid_t)
-            combined_state = torch.cat([state_t, tac_latent], dim=-1)
+            if self.tactile_fusion == "token":
+                tac_win = np.empty((H, 2, 5, 12, 6), dtype=np.float32)
+                if n < H:
+                    tac_win[: H - n] = cur[0]
+                tac_win[H - n :] = np.stack(cur, axis=0)
+                tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
+                tac_latent = self.tactile_encoder(tac_t)
+                self.policy.model.state_proj._cur_tac = tac_latent
+                combined_state = state_t
+            else:
+                tac_win = np.zeros((H, 2, 5, 12, 6), dtype=np.float32)
+                tac_valid = np.zeros((H,), dtype=np.float32)
+                tac_win[H - n :] = np.stack(cur, axis=0)
+                tac_valid[H - n :] = 1.0
+                tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
+                valid_t = torch.from_numpy(tac_valid).unsqueeze(0).to(self.device)
+                tac_latent = self.tactile_encoder(tac_t, valid_t)
+                if self.contact_gated:
+                    has_contact = (tac_t.abs().amax(dim=(1, 2, 3, 4, 5)) > 0).to(tac_latent.dtype).unsqueeze(-1)
+                    tac_latent = tac_latent * has_contact
+                combined_state = torch.cat([state_t, tac_latent], dim=-1)
         else:
             combined_state = state_t
 

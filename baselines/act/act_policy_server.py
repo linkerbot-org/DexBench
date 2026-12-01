@@ -121,6 +121,44 @@ class TactileEncoder(nn.Module):
         return self.temporal(cat)
 
 
+class TactileTokenEncoder(nn.Module):
+    """Zero-anchored spatial-temporal tactile encoder for independent Transformer token fusion."""
+
+    def __init__(self, history: int = 4, latent_dim: int = TACTILE_LATENT) -> None:
+        super().__init__()
+        self.history = int(history)
+        self.spatial = nn.Sequential(
+            nn.Conv2d(10, 32, kernel_size=3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(32, 32, kernel_size=3, stride=2, padding=1),
+            nn.SiLU(),
+            nn.AdaptiveAvgPool2d((2, 2)),
+            nn.Flatten(),
+            nn.Linear(128, 64),
+            nn.SiLU(),
+        )
+        self.temporal = nn.Sequential(
+            nn.Linear(history * 84, 128),
+            nn.LayerNorm(128),
+            nn.SiLU(),
+            nn.Linear(128, latent_dim),
+        )
+
+    def _encode_raw(self, tactile: torch.Tensor) -> torch.Tensor:
+        B, H = tactile.shape[:2]
+        x = tactile.reshape(B * H, 10, 12, 6)
+        conv_feat = self.spatial(x)
+        ch_mean = x.mean(dim=(2, 3))
+        ch_max = x.amax(dim=(2, 3))
+        feat = torch.cat([conv_feat, ch_mean, ch_max], dim=-1).reshape(B, H * 84)
+        return self.temporal(feat)
+
+    def forward(self, tactile: torch.Tensor, valid: torch.Tensor | None = None) -> torch.Tensor:
+        z = self._encode_raw(tactile)
+        z0 = self._encode_raw(torch.zeros_like(tactile[:1]))
+        return torch.tanh(z - z0)
+
+
 class ACTArenaModel(nn.Module):
     def __init__(self, checkpoint_path: Path, device: torch.device) -> None:
         super().__init__()
@@ -128,12 +166,30 @@ class ACTArenaModel(nn.Module):
         ckpt_args = ckpt.get("args") or {}
         self.stats = ckpt["stats"]
         self.use_tactile = not bool(ckpt_args.get("no_tactile", False))
+        self.tactile_fusion = str(ckpt_args.get("tactile_fusion", "concat"))
         self.contact_gated = bool(ckpt_args.get("contact_gated", False))
         self.image_size = int(ckpt_args.get("image_size", 384))
         self.chunk_size = int(ckpt_args.get("chunk_size", 50))
         self.tactile_history = int(ckpt_args.get("tactile_history", 8))
 
-        state_dim = STATE_DIM + (TACTILE_LATENT if self.use_tactile else 0) + TASK_DIM
+        use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
+        state_dim = STATE_DIM + (TACTILE_LATENT if (self.use_tactile and not use_token_fusion) else 0) + TASK_DIM
+        input_features = {
+            "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
+            **{
+                f"observation.images.{cam}": PolicyFeature(
+                    type=FeatureType.VISUAL, shape=(3, self.image_size, self.image_size)
+                )
+                for cam in CAMERAS
+            },
+        }
+        norm_keys = ["VISUAL", "STATE", "ACTION"]
+        if use_token_fusion:
+            input_features["observation.environment_state"] = PolicyFeature(
+                type=FeatureType.ENV, shape=(TACTILE_LATENT,)
+            )
+            norm_keys.append("ENV")
+
         cfg = ACTConfig(
             chunk_size=self.chunk_size,
             n_action_steps=10,
@@ -149,26 +205,22 @@ class ACTArenaModel(nn.Module):
             n_vae_encoder_layers=4,
             dropout=0.1,
             kl_weight=float(ckpt_args.get("kl_weight", 10.0)),
-            input_features={
-                "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
-                **{
-                    f"observation.images.{cam}": PolicyFeature(
-                        type=FeatureType.VISUAL, shape=(3, self.image_size, self.image_size)
-                    )
-                    for cam in CAMERAS
-                },
-            },
+            input_features=input_features,
             output_features={"action": PolicyFeature(type=FeatureType.ACTION, shape=(ACTION_DIM,))},
-            normalization_mapping={k: NormalizationMode.IDENTITY for k in ("VISUAL", "STATE", "ACTION")},
+            normalization_mapping={k: NormalizationMode.IDENTITY for k in norm_keys},
         )
         self.policy = ACTPolicy(cfg)
-        self.tactile_encoder = (
-            TactileEncoder(history=self.tactile_history, latent_dim=TACTILE_LATENT) if self.use_tactile else None
-        )
+        if not self.use_tactile:
+            self.tactile_encoder = None
+        elif use_token_fusion:
+            self.tactile_encoder = TactileTokenEncoder(history=self.tactile_history, latent_dim=TACTILE_LATENT)
+        else:
+            self.tactile_encoder = TactileEncoder(history=self.tactile_history, latent_dim=TACTILE_LATENT)
         missing, unexpected = self.load_state_dict(ckpt["state_dict"], strict=True)
         print(
             f"[ACTArena] Loaded {checkpoint_path.name} (step={ckpt.get('step')}, "
             f"val_loss={ckpt.get('val_loss')}, use_tactile={self.use_tactile}, "
+            f"fusion={self.tactile_fusion}, H={self.tactile_history}, "
             f"missing={len(missing)}, unexpected={len(unexpected)})",
             flush=True,
         )
@@ -189,30 +241,40 @@ class ACTArenaModel(nn.Module):
         state_t = torch.from_numpy(norm_state).unsqueeze(0).to(self.device)
         task_t = torch.from_numpy(_prompt_to_task_onehot(str(obs.get("prompt") or ""))).unsqueeze(0).to(self.device)
 
+        policy_batch: dict[str, torch.Tensor] = {}
         if self.use_tactile and self.tactile_encoder is not None:
             left = np.asarray(obs.get("observation.tactile.left", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32) / TACTILE_NORM_SCALE
             right = np.asarray(obs.get("observation.tactile.right", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32) / TACTILE_NORM_SCALE
             tac_ring.append(np.stack([left, right], axis=0))
             H = self.tactile_history
-            tac_win = np.zeros((H, 2, 5, 12, 6), dtype=np.float32)
-            tac_valid = np.zeros((H,), dtype=np.float32)
             cur = list(tac_ring)
             n = len(cur)
-            tac_win[H - n :] = np.stack(cur, axis=0)
-            tac_valid[H - n :] = 1.0
-            tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
-            tac_latent = self.tactile_encoder(
-                tac_t,
-                torch.from_numpy(tac_valid).unsqueeze(0).to(self.device),
-            )
-            if self.contact_gated:
-                has_contact = (tac_t.abs().amax(dim=(1, 2, 3, 4, 5)) > 0).to(tac_latent.dtype).unsqueeze(-1)
-                tac_latent = tac_latent * has_contact
-            combined_state = torch.cat([state_t, tac_latent, task_t], dim=-1)
+            if self.tactile_fusion == "token":
+                tac_win = np.empty((H, 2, 5, 12, 6), dtype=np.float32)
+                if n < H:
+                    tac_win[: H - n] = cur[0]
+                tac_win[H - n :] = np.stack(cur, axis=0)
+                tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
+                tac_latent = self.tactile_encoder(tac_t)
+                policy_batch["observation.state"] = torch.cat([state_t, task_t], dim=-1)
+                policy_batch["observation.environment_state"] = tac_latent
+            else:
+                tac_win = np.zeros((H, 2, 5, 12, 6), dtype=np.float32)
+                tac_valid = np.zeros((H,), dtype=np.float32)
+                tac_win[H - n :] = np.stack(cur, axis=0)
+                tac_valid[H - n :] = 1.0
+                tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
+                tac_latent = self.tactile_encoder(
+                    tac_t,
+                    torch.from_numpy(tac_valid).unsqueeze(0).to(self.device),
+                )
+                if self.contact_gated:
+                    has_contact = (tac_t.abs().amax(dim=(1, 2, 3, 4, 5)) > 0).to(tac_latent.dtype).unsqueeze(-1)
+                    tac_latent = tac_latent * has_contact
+                policy_batch["observation.state"] = torch.cat([state_t, tac_latent, task_t], dim=-1)
         else:
-            combined_state = torch.cat([state_t, task_t], dim=-1)
+            policy_batch["observation.state"] = torch.cat([state_t, task_t], dim=-1)
 
-        policy_batch = {"observation.state": combined_state}
         for arena_cam, train_cam in ARENA_TO_TRAIN_CAM.items():
             img = np.array(obs[f"observation.images.{arena_cam}"], dtype=np.uint8, copy=True)
             img_t = torch.from_numpy(img).permute(2, 0, 1).unsqueeze(0).to(self.device, dtype=torch.float32) / 255.0

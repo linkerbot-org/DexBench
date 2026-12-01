@@ -1,10 +1,10 @@
 # Minimal starter image for VTLA-Bench / Luban Arena (evolabs.vtla.policy.v1)
+# Prebuilt public base includes PyTorch 2.7 + CUDA 12.8 (Blackwell-ready) + LeRobot + websockets + msgpack.
 # Build: docker build -t my-vtla-policy:v1 -f starter/Dockerfile starter/
-ARG BASE_IMAGE=pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
+ARG BASE_IMAGE=registry.sim.luban.tech/public/vtla-policy-base:cu128
 FROM ${BASE_IMAGE}
 
-RUN pip install --no-cache-dir "websockets>=14,<16" "msgpack>=1.0.5,<2" "numpy>=1.26"
-
+USER root
 COPY server.py /opt/vtla/starter/server.py
 COPY ar508_l20_bimanual.v1.json /opt/vtla/starter/ar508_l20_bimanual.v1.json
 RUN chmod -R a+rX /opt/vtla

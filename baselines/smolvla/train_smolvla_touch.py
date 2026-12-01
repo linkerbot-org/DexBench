@@ -71,6 +71,8 @@ class VTLASmolVLADataset(Dataset):
         split: str = "train",
         chunk_size: int = 50,
         tactile_history: int = 8,
+        tactile_stride: int = 1,
+        edge_pad_tactile: bool = False,
         epoch_samples: int = 16000,
         seed: int = 42,
     ) -> None:
@@ -78,6 +80,8 @@ class VTLASmolVLADataset(Dataset):
         self.split = split
         self.chunk_size = chunk_size
         self.tactile_history = tactile_history
+        self.tactile_stride = max(1, int(tactile_stride))
+        self.edge_pad_tactile = bool(edge_pad_tactile)
         self.epoch_samples = epoch_samples
 
         idx_doc = json.loads((data_root / "index.json").read_text())
@@ -137,11 +141,15 @@ class VTLASmolVLADataset(Dataset):
 
         # Tactile history window [t - H + 1 .. t], left-padded with zeros
         H = self.tactile_history
+        S = self.tactile_stride
         tac_win = np.zeros((H, 2, 5, 12, 6), dtype=np.float32)
         tac_valid = np.zeros((H,), dtype=np.float32)
         for h in range(H):
-            src_t = t - (H - 1 - h)
-            if src_t >= 0:
+            src_t = t - S * (H - 1 - h)
+            if self.edge_pad_tactile:
+                tac_win[h] = traj["tactile"][max(0, src_t)].astype(np.float32) / 32.0
+                tac_valid[h] = 1.0
+            elif src_t >= 0:
                 tac_win[h] = traj["tactile"][src_t].astype(np.float32) / 32.0
                 tac_valid[h] = 1.0
 
@@ -208,6 +216,66 @@ class TactileEncoder(nn.Module):
         return self.temporal(cat)
 
 
+class TactileTokenEncoder(nn.Module):
+    """Zero-anchored spatial-temporal tactile encoder for independent VLM prefix token fusion."""
+
+    def __init__(self, history: int = 4, latent_dim: int = TACTILE_LATENT) -> None:
+        super().__init__()
+        self.history = int(history)
+        self.spatial = nn.Sequential(
+            nn.Conv2d(10, 32, kernel_size=3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(32, 32, kernel_size=3, stride=2, padding=1),
+            nn.SiLU(),
+            nn.AdaptiveAvgPool2d((2, 2)),
+            nn.Flatten(),
+            nn.Linear(128, 64),
+            nn.SiLU(),
+        )
+        self.temporal = nn.Sequential(
+            nn.Linear(history * 84, 128),
+            nn.LayerNorm(128),
+            nn.SiLU(),
+            nn.Linear(128, latent_dim),
+        )
+        nn.init.normal_(self.temporal[-1].weight, mean=0.0, std=0.01)
+        nn.init.zeros_(self.temporal[-1].bias)
+
+    def _encode_raw(self, tactile: torch.Tensor) -> torch.Tensor:
+        B, H = tactile.shape[:2]
+        x = tactile.reshape(B * H, 10, 12, 6)
+        conv_feat = self.spatial(x)
+        ch_mean = x.mean(dim=(2, 3))
+        ch_max = x.amax(dim=(2, 3))
+        feat = torch.cat([conv_feat, ch_mean, ch_max], dim=-1).reshape(B, H * 84)
+        return self.temporal(feat)
+
+    def forward(self, tactile: torch.Tensor, valid: torch.Tensor | None = None) -> torch.Tensor:
+        z = self._encode_raw(tactile)
+        z0 = self._encode_raw(torch.zeros_like(tactile[:1]))
+        return torch.tanh(z - z0)
+
+
+class StateAndTactileTokenProj(nn.Module):
+    """Emits [proprio_token, tactile_token] as two independent prefix tokens in SmolVLA."""
+
+    def __init__(self, base_proj: nn.Linear, tac_dim: int = TACTILE_LATENT) -> None:
+        super().__init__()
+        self.base_proj = base_proj
+        self.tac_proj = nn.Linear(tac_dim, base_proj.out_features)
+        nn.init.normal_(self.tac_proj.weight, mean=0.0, std=0.02)
+        nn.init.zeros_(self.tac_proj.bias)
+        self._cur_tac: torch.Tensor | None = None
+
+    def forward(self, state: torch.Tensor) -> torch.Tensor:
+        s_tok = self.base_proj(state)
+        if s_tok.ndim == 2:
+            s_tok = s_tok.unsqueeze(1)
+        assert self._cur_tac is not None
+        t_tok = self.tac_proj(self._cur_tac).unsqueeze(1)
+        return torch.cat([s_tok, t_tok], dim=1)
+
+
 class SmolVLATouch(nn.Module):
     def __init__(
         self,
@@ -217,10 +285,21 @@ class SmolVLATouch(nn.Module):
         chunk_size: int = 50,
         tactile_history: int = 8,
         use_tactile: bool = True,
+        tactile_fusion: str = "concat",
+        state_noise_std: float = 0.0,
+        tactile_dropout: float = 0.0,
+        contact_gated: bool = False,
+        tactile_scale_jitter: float = 0.0,
     ) -> None:
         super().__init__()
         self.use_tactile = bool(use_tactile)
-        state_dim = COMBINED_STATE_DIM if self.use_tactile else STATE_DIM
+        self.tactile_fusion = str(tactile_fusion)
+        self.state_noise_std = float(state_noise_std)
+        self.tactile_dropout = float(tactile_dropout)
+        self.contact_gated = bool(contact_gated)
+        self.tactile_scale_jitter = float(tactile_scale_jitter)
+        use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
+        state_dim = COMBINED_STATE_DIM if (self.use_tactile and not use_token_fusion) else STATE_DIM
         cfg = PreTrainedConfig.from_pretrained(str(pretrained_dir))
         cfg.input_features = {
             "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
@@ -237,7 +316,7 @@ class SmolVLATouch(nn.Module):
         cfg.normalization_mapping = {
             k: NormalizationMode.IDENTITY for k in ("VISUAL", "STATE", "ACTION")
         }
-        cfg.max_state_dim = 80 if self.use_tactile else 48
+        cfg.max_state_dim = 80 if (self.use_tactile and not use_token_fusion) else 48
         cfg.max_action_dim = 48
         cfg.vlm_model_name = vlm_model_name
         cfg.load_vlm_weights = False
@@ -272,9 +351,15 @@ class SmolVLATouch(nn.Module):
             flush=True,
         )
 
-        self.tactile_encoder = (
-            TactileEncoder(history=tactile_history, latent_dim=TACTILE_LATENT) if self.use_tactile else None
-        )
+        if not self.use_tactile:
+            self.tactile_encoder = None
+        elif use_token_fusion:
+            self.policy.model.state_proj = StateAndTactileTokenProj(
+                self.policy.model.state_proj, tac_dim=TACTILE_LATENT
+            )
+            self.tactile_encoder = TactileTokenEncoder(history=tactile_history, latent_dim=TACTILE_LATENT)
+        else:
+            self.tactile_encoder = TactileEncoder(history=tactile_history, latent_dim=TACTILE_LATENT)
 
         # Keep trainable parameters in FP32 for stable AdamW updates under bf16 autocast
         for p in self.parameters():
@@ -283,11 +368,30 @@ class SmolVLATouch(nn.Module):
 
     def forward(self, batch: dict, device: torch.device) -> torch.Tensor:
         state = batch["state"].to(device, non_blocking=True)
+        if self.training and self.state_noise_std > 0.0:
+            state = state + self.state_noise_std * torch.randn_like(state)
         if self.use_tactile and self.tactile_encoder is not None:
             tac = batch["tactile"].to(device, non_blocking=True)
-            tac_valid = batch["tactile_valid"].to(device, non_blocking=True)
-            tac_latent = self.tactile_encoder(tac, tac_valid)
-            combined_state = torch.cat([state, tac_latent], dim=-1)
+            if self.training and self.tactile_scale_jitter > 0.0:
+                scale = 1.0 + (2.0 * torch.rand((tac.shape[0], 1, 1, 1, 1, 1), device=device, dtype=tac.dtype) - 1.0) * self.tactile_scale_jitter
+                tac = tac * scale
+            if self.tactile_fusion == "token":
+                tac_latent = self.tactile_encoder(tac)
+                if self.training and self.tactile_dropout > 0.0:
+                    keep = (torch.rand((tac_latent.shape[0], 1), device=device) >= self.tactile_dropout).to(tac_latent.dtype)
+                    tac_latent = tac_latent * keep
+                self.policy.model.state_proj._cur_tac = tac_latent
+                combined_state = state
+            else:
+                tac_valid = batch["tactile_valid"].to(device, non_blocking=True)
+                tac_latent = self.tactile_encoder(tac, tac_valid)
+                if self.contact_gated:
+                    has_contact = (tac.abs().amax(dim=(1, 2, 3, 4, 5)) > 0).to(tac_latent.dtype).unsqueeze(-1)
+                    tac_latent = tac_latent * has_contact
+                if self.training and self.tactile_dropout > 0.0:
+                    keep = (torch.rand((tac_latent.shape[0], 1), device=device) >= self.tactile_dropout).to(tac_latent.dtype)
+                    tac_latent = tac_latent * keep
+                combined_state = torch.cat([state, tac_latent], dim=-1)
         else:
             combined_state = state
 
@@ -349,7 +453,7 @@ def main() -> None:
     ap.add_argument("--data-root", type=Path, default=Path("./vtla_data"))
     ap.add_argument("--pretrained-dir", type=Path, default=Path("./pretrained/smolvla_base"))
     ap.add_argument("--vlm-model-name", type=str, default="HuggingFaceTB/SmolVLM2-500M-Video-Instruct")
-    ap.add_argument("--out-dir", type=Path, default=Path("./checkpoints/smolvla_touch_v1"))
+    ap.add_argument("--out-dir", type=Path, default=Path("./checkpoints/smolvla_touch_pub350"))
     ap.add_argument("--steps", type=int, default=20000)
     ap.add_argument("--batch-size", type=int, default=6)
     ap.add_argument("--grad-accum", type=int, default=3)
@@ -360,11 +464,17 @@ def main() -> None:
     ap.add_argument("--image-size", type=int, default=384)
     ap.add_argument("--chunk-size", type=int, default=50)
     ap.add_argument("--tactile-history", type=int, default=8)
+    ap.add_argument("--tactile-stride", type=int, default=1)
+    ap.add_argument("--tactile-fusion", type=str, default="concat", choices=("concat", "token"))
+    ap.add_argument("--tactile-scale-jitter", type=float, default=0.0)
     ap.add_argument("--log-every", type=int, default=20)
     ap.add_argument("--val-every", type=int, default=1000)
     ap.add_argument("--save-every", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--no-tactile", action="store_true", help="Disable TactileEncoder (vision+proprio ablation)")
+    ap.add_argument("--state-noise-std", type=float, default=0.0, help="Gaussian proprio noise std during training")
+    ap.add_argument("--tactile-dropout", type=float, default=0.0, help="Per-sample tactile latent dropout prob during training")
+    ap.add_argument("--contact-gated", action="store_true", help="Gate tactile latent to zero whenever tactile history has zero contact")
     args = ap.parse_args()
 
     random.seed(args.seed)
@@ -375,14 +485,18 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+    edge_pad = args.tactile_fusion == "token"
     train_ds = VTLASmolVLADataset(
         args.data_root, split="train", chunk_size=args.chunk_size,
-        tactile_history=args.tactile_history, epoch_samples=args.steps * args.batch_size * args.grad_accum + 1000,
+        tactile_history=args.tactile_history, tactile_stride=args.tactile_stride,
+        edge_pad_tactile=edge_pad,
+        epoch_samples=args.steps * args.batch_size * args.grad_accum + 1000,
         seed=args.seed,
     )
     val_ds = VTLASmolVLADataset(
         args.data_root, split="val", chunk_size=args.chunk_size,
-        tactile_history=args.tactile_history, seed=args.seed,
+        tactile_history=args.tactile_history, tactile_stride=args.tactile_stride,
+        edge_pad_tactile=edge_pad, seed=args.seed,
     )
     print(
         f"[Dataset] tasks={train_ds.task_ids} train_eps={len(train_ds.episodes)} val_eps={len(val_ds.episodes)}",
@@ -405,6 +519,11 @@ def main() -> None:
         chunk_size=args.chunk_size,
         tactile_history=args.tactile_history,
         use_tactile=not args.no_tactile,
+        tactile_fusion=args.tactile_fusion,
+        state_noise_std=args.state_noise_std,
+        tactile_dropout=args.tactile_dropout,
+        contact_gated=args.contact_gated,
+        tactile_scale_jitter=args.tactile_scale_jitter,
     ).to(device)
 
     trainable_params = [p for p in model.parameters() if p.requires_grad]
