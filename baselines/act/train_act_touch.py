@@ -37,6 +37,17 @@ TASK_DIM = len(TASK_ORDER)  # 7
 TACTILE_NORM_SCALE = 32.0
 
 
+def canonicalize_tactile_grid(arr: np.ndarray) -> np.ndarray:
+    """Convert tactile frame(s) to canonical (..., 12, 6) layout (center-padding O6 10x4 if needed)."""
+    if arr.shape[-2:] == (12, 6):
+        return arr
+    if arr.shape[-2:] == (10, 4):
+        out = np.zeros((*arr.shape[:-2], 12, 6), dtype=arr.dtype)
+        out[..., 1:11, 1:5] = arr
+        return out
+    raise ValueError(f"Unsupported tactile grid shape {arr.shape[-2:]} (expected (12, 6) or (10, 4))")
+
+
 def decode_frame_rgb(video_path: Path, frame_idx: int) -> np.ndarray:
     with av.open(str(video_path)) as container:
         stream = container.streams.video[0]
@@ -102,8 +113,11 @@ class VTLAACTDataset(Dataset):
             self.traj_cache[ep["rel_dir"]] = {
                 "state": d["state"].astype(np.float32),
                 "action": d["action"].astype(np.float32),
-                "tactile": d["tactile"].astype(np.uint8),
+                "tactile": canonicalize_tactile_grid(d["tactile"].astype(np.uint8)),
             }
+        sample_traj = next(iter(self.traj_cache.values()))
+        self.state_dim = int(sample_traj["state"].shape[-1])
+        self.action_dim = int(sample_traj["action"].shape[-1])
 
         if stats_override is not None:
             self.stats = stats_override
@@ -166,7 +180,7 @@ class VTLAACTDataset(Dataset):
                 tac_valid[h] = 1.0
 
         C = self.chunk_size
-        act_chunk = np.zeros((C, ACTION_DIM), dtype=np.float32)
+        act_chunk = np.zeros((C, self.action_dim), dtype=np.float32)
         act_is_pad = np.zeros((C,), dtype=np.bool_)
         for c in range(C):
             src_t = t + c
@@ -267,6 +281,8 @@ class ACTTouch(nn.Module):
     def __init__(
         self,
         *,
+        state_dim_raw: int = STATE_DIM,
+        action_dim: int = ACTION_DIM,
         image_size: int = 384,
         chunk_size: int = 50,
         tactile_history: int = 8,
@@ -282,6 +298,8 @@ class ACTTouch(nn.Module):
         tactile_finger_dropout: float = 0.0,
     ) -> None:
         super().__init__()
+        self.state_dim_raw = int(state_dim_raw)
+        self.action_dim = int(action_dim)
         self.use_tactile = bool(use_tactile)
         self.tactile_fusion = str(tactile_fusion)
         self.tactile_history = int(tactile_history)
@@ -294,7 +312,7 @@ class ACTTouch(nn.Module):
         self.tactile_finger_dropout = float(tactile_finger_dropout)
 
         use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
-        state_dim = STATE_DIM + (TACTILE_LATENT if (self.use_tactile and not use_token_fusion) else 0) + TASK_DIM
+        state_dim = self.state_dim_raw + (TACTILE_LATENT if (self.use_tactile and not use_token_fusion) else 0) + TASK_DIM
         input_features = {
             "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
             **{
@@ -327,7 +345,7 @@ class ACTTouch(nn.Module):
             dropout=0.1,
             kl_weight=kl_weight,
             input_features=input_features,
-            output_features={"action": PolicyFeature(type=FeatureType.ACTION, shape=(ACTION_DIM,))},
+            output_features={"action": PolicyFeature(type=FeatureType.ACTION, shape=(self.action_dim,))},
             normalization_mapping={k: NormalizationMode.IDENTITY for k in norm_keys},
         )
         self.policy = ACTPolicy(cfg)
@@ -392,7 +410,7 @@ class ACTTouch(nn.Module):
         for cam in CAMERAS:
             k = f"observation.images.{cam}"
             policy_batch[k] = batch[k].to(device, non_blocking=True)
-        pred = self.policy.predict_action_chunk(policy_batch)[:, :, :ACTION_DIM]
+        pred = self.policy.predict_action_chunk(policy_batch)[:, :, :self.action_dim]
         target = batch["action"].to(device, non_blocking=True)
         not_pad = ~batch["action_is_pad"].to(device, non_blocking=True)
         l1 = (pred - target).abs().mean(dim=-1)
@@ -486,6 +504,8 @@ def main() -> None:
     )
 
     model = ACTTouch(
+        state_dim_raw=train_ds.state_dim,
+        action_dim=train_ds.action_dim,
         image_size=args.image_size,
         chunk_size=args.chunk_size,
         tactile_history=args.tactile_history,

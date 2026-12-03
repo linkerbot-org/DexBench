@@ -10,7 +10,7 @@
   <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench Seven-Scene Manipulation Suite (S1–S7)" width="100%">
 </p>
 
-**VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing on **ROKAE AR5-08** dual 7-DoF arms and **LinkerHand L20** dual 16-DoF dexterous hands (**46-DoF** total action/state space, **5 × 12 × 6** bilateral fingertip tactile arrays, and **3** RGB cameras).
+**VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
 - **Official Training Dataset (350 demos, S1–S7)**: https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset
@@ -68,6 +68,7 @@ All official baselines are trained strictly offline on the public 350-episode da
 │   ├── Dockerfile
 │   ├── server.py
 │   ├── ar508_l20_bimanual.v1.json
+│   ├── ar508_o6_bimanual.v1.json
 │   └── verify_policy_protocol.py
 ├── baselines/                 # Official 2×2 baseline models (ACT & SmolVLA, Vision vs. Touch)
 │   ├── README.md

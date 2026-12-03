@@ -61,13 +61,13 @@
 | 单次推理往返 | 硬上限 **30 s**；超限记当集 `policy_fault: inference_timeout`，当集 `0` 分并计入有效分母。 |
 | 单集墙钟上限 | 按任务仿真时长倍乘预算控制；超限记当集失败并计入有效分母。 |
 
-## 4. 观测合同与本体规格（`ar508_l20_bimanual.v1`）
+## 4. 观测合同与双本体规格（`ar508_l20_bimanual.v1` / `ar508_o6_bimanual.v1`）
 
 | 数据类别 | 线格式定义 |
 | --- | --- |
-| 本体关节状态 | `observation.state`：`float32 [46]`，实测关节绝对位置（rad），含双 7 轴 ROKAE AR5-08 机械臂（14 DoF）+ 双 16 自由度 LinkerHand L20 灵巧手（32 DoF），精确顺序见 [`starter/ar508_l20_bimanual.v1.json`](../starter/ar508_l20_bimanual.v1.json)。 |
+| 本体关节状态 | `observation.state`：`float32 [N]`，实测关节绝对位置（rad）。`ar508_l20_bimanual.v1` 为 **46 维**（双 7 轴 ROKAE AR5-08 + 双 16 自由度 LinkerHand L20，见 [`starter/ar508_l20_bimanual.v1.json`](../starter/ar508_l20_bimanual.v1.json)）；`ar508_o6_bimanual.v1` 为 **26 维**（双 7 轴 ROKAE AR5-08 + 双 6 自由度 LinkerHand O6，见 [`starter/ar508_o6_bimanual.v1.json`](../starter/ar508_o6_bimanual.v1.json)）。 |
 | 相机 RGB 图像 | `observation.images.head_left`、`wrist_left`、`wrist_right`：`uint8`（支持按 `metadata.image_size` + `image_resize` 统一缩放）。 |
-| 双手触觉阵列 | `observation.tactile.left`、`observation.tactile.right`：`uint8 [5, 12, 6]`（每手 5 指 × 12×6 压阻触觉矩阵原始读数）。 |
+| 双手触觉阵列 | `observation.tactile.left`、`observation.tactile.right`：L20 为 `uint8 [5, 12, 6]`，O6 为 `uint8 [5, 10, 4]`（官方基线支持自动居中补零对齐至规范 `12×6` 网格）。 |
 | 语言指令 | `prompt`：UTF-8 规范化英文任务指令字符串（与公开数据集一致）。 |
 
 - **反作弊真值隔离**：全黑盲插任务（`S3`）在插入阶段相机帧强制全黑（由判分器审计 `blind_protocol_not_full_black`）；物体真值位姿、接触力、碰撞冲量、摩擦系数、突发载荷时刻与隐藏 seed **永不进入策略观测或策略容器文件系统**。

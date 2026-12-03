@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Standalone protocol verifier for VTLA-Bench / Luban Arena (evolabs.vtla.policy.v1).
 
+Supports both bimanual embodiments:
+  - ar508_l20_bimanual.v1 (46-DoF, bilateral 5x12x6 tactile)
+  - ar508_o6_bimanual.v1  (26-DoF, bilateral 5x10x4 tactile)
+
 Usage:
     python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tactile
+    python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --embodiment ar508_o6_bimanual.v1 --expect-tactile
 """
 from __future__ import annotations
 
@@ -16,8 +21,10 @@ import numpy as np
 import websockets
 
 EXPECTED_SCHEMA = "evolabs.vtla.policy.v1"
-EXPECTED_EMBODIMENT = "ar508_l20_bimanual.v1"
-ACTION_DIM = 46
+EMBODIMENT_SPECS: dict[str, tuple[int, tuple[int, int, int]]] = {
+    "ar508_l20_bimanual.v1": (46, (5, 12, 6)),
+    "ar508_o6_bimanual.v1": (26, (5, 10, 4)),
+}
 
 
 def _pack_array(obj):
@@ -40,7 +47,7 @@ packb = functools.partial(msgpack.packb, default=_pack_array, use_bin_type=True)
 unpackb = functools.partial(msgpack.unpackb, object_hook=_unpack_array, raw=False)
 
 
-async def verify(url: str, expect_tactile: bool | None, steps: int = 3) -> None:
+async def verify(url: str, expected_embodiment: str | None, expect_tactile: bool | None, steps: int = 3) -> None:
     deadline = time.monotonic() + 120.0
     ws = None
     while time.monotonic() < deadline:
@@ -57,7 +64,12 @@ async def verify(url: str, expect_tactile: bool | None, steps: int = 3) -> None:
         meta = unpackb(raw_meta)
         assert isinstance(meta, dict), f"metadata must be dict, got {type(meta)}"
         assert meta.get("schema") == EXPECTED_SCHEMA, f"schema mismatch: {meta.get('schema')}"
-        assert meta.get("embodiment") == EXPECTED_EMBODIMENT, f"embodiment mismatch: {meta.get('embodiment')}"
+        emb = str(meta.get("embodiment") or "")
+        if expected_embodiment is not None:
+            assert emb == expected_embodiment, f"embodiment mismatch: {emb} != {expected_embodiment}"
+        assert emb in EMBODIMENT_SPECS, f"unsupported embodiment {emb!r}; expected one of {sorted(EMBODIMENT_SPECS)}"
+        action_dim, tac_shape = EMBODIMENT_SPECS[emb]
+
         obs_keys = list(meta.get("observation_keys") or [])
         horizon = int(meta.get("action_horizon", 0))
         img_h, img_w = meta.get("image_size", [384, 384])
@@ -67,7 +79,7 @@ async def verify(url: str, expect_tactile: bool | None, steps: int = 3) -> None:
             assert has_tactile == expect_tactile, f"has_tactile={has_tactile}, expected={expect_tactile}"
         print(
             f"[PASS] Handshake metadata valid: model={meta.get('model_name')}:{meta.get('model_version')} "
-            f"horizon={horizon} image_size={[img_h, img_w]} tactile={has_tactile}",
+            f"embodiment={emb} dof={action_dim} horizon={horizon} image_size={[img_h, img_w]} tactile={has_tactile}",
             flush=True,
         )
 
@@ -75,14 +87,14 @@ async def verify(url: str, expect_tactile: bool | None, steps: int = 3) -> None:
             obs: dict = {
                 "vtla.episode_id": "protocol-self-test",
                 "vtla.step": step,
-                "observation.state": np.zeros(ACTION_DIM, dtype=np.float32),
+                "observation.state": np.zeros(action_dim, dtype=np.float32),
                 "prompt": "Grasp the aluminum can gently and arrest slip using tactile feedback.",
             }
             for k in obs_keys:
                 if k.startswith("observation.images."):
                     obs[k] = np.zeros((int(img_h), int(img_w), 3), dtype=np.uint8)
                 elif k.startswith("observation.tactile."):
-                    obs[k] = np.zeros((5, 12, 6), dtype=np.uint8)
+                    obs[k] = np.zeros(tac_shape, dtype=np.uint8)
 
             t0 = time.perf_counter()
             await ws.send(packb(obs))
@@ -91,7 +103,7 @@ async def verify(url: str, expect_tactile: bool | None, steps: int = 3) -> None:
             reply = unpackb(raw_reply)
             assert isinstance(reply, dict) and "actions" in reply, f"missing 'actions' in reply: {reply}"
             actions = np.asarray(reply["actions"], dtype=np.float64)
-            assert actions.shape == (horizon, ACTION_DIM), f"expected {(horizon, ACTION_DIM)}, got {actions.shape}"
+            assert actions.shape == (horizon, action_dim), f"expected {(horizon, action_dim)}, got {actions.shape}"
             assert np.isfinite(actions).all(), "actions contain NaN or Inf"
             print(f"[PASS] Step {step}: shape={actions.shape} latency={dt_ms:.1f}ms", flush=True)
     finally:
@@ -101,12 +113,13 @@ async def verify(url: str, expect_tactile: bool | None, steps: int = 3) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Verify a VTLA-Bench policy WebSocket container.")
     ap.add_argument("--url", default="ws://127.0.0.1:8000")
+    ap.add_argument("--embodiment", default=None, choices=sorted(EMBODIMENT_SPECS))
     ap.add_argument("--expect-tactile", action="store_true", default=None)
     ap.add_argument("--expect-vision-only", action="store_true")
     ap.add_argument("--steps", type=int, default=3)
     args = ap.parse_args()
     expect_tac = False if args.expect_vision_only else args.expect_tactile
-    asyncio.run(verify(args.url, expect_tac, args.steps))
+    asyncio.run(verify(args.url, args.embodiment, expect_tac, args.steps))
 
 
 if __name__ == "__main__":

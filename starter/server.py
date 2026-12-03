@@ -41,22 +41,32 @@ packb = functools.partial(msgpack.packb, default=_pack_array, use_bin_type=True)
 unpackb = functools.partial(msgpack.unpackb, object_hook=_unpack_array, raw=False)
 
 
-class StarterPolicy:
-    """Example policy that holds the current 46-DoF joint posture."""
+EMBODIMENT_DOF = {
+    "ar508_l20_bimanual.v1": 46,
+    "ar508_o6_bimanual.v1": 26,
+}
 
-    def __init__(self, action_horizon: int = 10) -> None:
+
+class StarterPolicy:
+    """Example policy that holds the current joint posture (46-DoF L20 or 26-DoF O6 bimanual)."""
+
+    def __init__(self, embodiment: str = "ar508_l20_bimanual.v1", action_horizon: int = 10) -> None:
+        if embodiment not in EMBODIMENT_DOF:
+            raise ValueError(f"Unsupported embodiment {embodiment!r}; expected one of {sorted(EMBODIMENT_DOF)}")
+        self.embodiment = embodiment
+        self.dof = EMBODIMENT_DOF[embodiment]
         self.action_horizon = action_horizon
         self.metadata = {
             "schema": "evolabs.vtla.policy.v1",
-            "embodiment": "ar508_l20_bimanual.v1",
+            "embodiment": self.embodiment,
             "observation_keys": [
-                "observation.state",               # (46,) float32 joint positions [rad]
+                "observation.state",               # (46,) L20 or (26,) O6 float32 joint positions [rad]
                 "prompt",                          # str task instruction
                 "observation.images.head_left",    # (H, W, 3) uint8 RGB
                 "observation.images.wrist_left",   # (H, W, 3) uint8 RGB
                 "observation.images.wrist_right",  # (H, W, 3) uint8 RGB
-                "observation.tactile.left",        # (5, 12, 6) uint8 (omit for vision-only)
-                "observation.tactile.right",       # (5, 12, 6) uint8 (omit for vision-only)
+                "observation.tactile.left",        # (5, 12, 6) L20 or (5, 10, 4) O6 uint8
+                "observation.tactile.right",       # (5, 12, 6) L20 or (5, 10, 4) O6 uint8
             ],
             "image_layout": "HWC",
             "image_size": [384, 384],
@@ -70,14 +80,15 @@ class StarterPolicy:
         pass
 
     def predict(self, obs: dict) -> np.ndarray:
-        state = np.asarray(obs["observation.state"], dtype=np.float64).reshape(46)
-        # Return (action_horizon, 46) float64 absolute joint targets [rad]
+        state = np.asarray(obs["observation.state"], dtype=np.float64).reshape(self.dof)
+        # Return (action_horizon, dof) float64 absolute joint targets [rad]
         return np.repeat(state[None, :], self.action_horizon, axis=0)
 
 
 async def main() -> None:
     port = int(os.environ.get("VTLA_PORT", "8000"))
-    policy = StarterPolicy(action_horizon=int(os.environ.get("ACTION_HORIZON", "10")))
+    embodiment = os.environ.get("VTLA_EMBODIMENT", "ar508_l20_bimanual.v1")
+    policy = StarterPolicy(embodiment=embodiment, action_horizon=int(os.environ.get("ACTION_HORIZON", "10")))
     metadata_bytes = packb(policy.metadata)
     print(f"[VTLA Starter] Listening on ws://0.0.0.0:{port}", flush=True)
 

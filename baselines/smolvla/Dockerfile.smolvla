@@ -2,6 +2,7 @@ ARG BASE_IMAGE=registry.sim.luban.tech/public/vtla-policy-base:cu128
 FROM ${BASE_IMAGE}
 
 ARG CHECKPOINT_FILE=checkpoints/smolvla_touch_pub350/best.pt
+ARG EMBODIMENT=ar508_l20_bimanual.v1
 ARG PRETRAINED_DIR=pretrained/smolvla_base
 ARG HF_CACHE_DIR=pretrained/hf_cache
 ARG MODEL_NAME=smolvla-touch
@@ -28,7 +29,7 @@ ENV VTLA_PORT=8000 \
 
 USER 65532:65532
 LABEL org.evolabs.vtla.protocol="1" \
-      org.evolabs.vtla.embodiment="ar508_l20_bimanual.v1" \
+      org.evolabs.vtla.embodiment="${EMBODIMENT}" \
       org.evolabs.vtla.gpu-count="1" \
       org.evolabs.vtla.gpu-memory-gb="12" \
       org.evolabs.vtla.license="Apache-2.0"

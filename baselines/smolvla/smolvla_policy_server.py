@@ -202,6 +202,17 @@ class StateAndTactileTokenProj(nn.Module):
         return torch.cat([s_tok, t_tok], dim=1)
 
 
+def _canonicalize_side_tactile(arr: np.ndarray) -> np.ndarray:
+    """Convert single-hand tactile frame to canonical (5, 12, 6) (center-padding O6 10x4 if needed)."""
+    if arr.shape[-2:] == (12, 6):
+        return arr
+    if arr.shape[-2:] == (10, 4):
+        out = np.zeros((*arr.shape[:-2], 12, 6), dtype=arr.dtype)
+        out[..., 1:11, 1:5] = arr
+        return out
+    raise ValueError(f"Unsupported tactile shape {arr.shape} (expected (*, 12, 6) or (*, 10, 4))")
+
+
 class SmolVLAArenaModel(nn.Module):
     def __init__(
         self,
@@ -213,6 +224,9 @@ class SmolVLAArenaModel(nn.Module):
         ckpt = torch.load(str(checkpoint_path), map_location="cpu", weights_only=False)
         ckpt_args = ckpt.get("args") or {}
         self.stats = ckpt["stats"]
+        self.state_dim_raw = int(len(self.stats["state_mean"]))
+        self.action_dim = int(len(self.stats["action_mean"]))
+        self.embodiment = "ar508_o6_bimanual.v1" if self.action_dim == 26 else "ar508_l20_bimanual.v1"
         self.use_tactile = not bool(ckpt_args.get("no_tactile", False))
         self.tactile_fusion = str(ckpt_args.get("tactile_fusion", "concat"))
         self.contact_gated = bool(ckpt_args.get("contact_gated", False))
@@ -222,7 +236,7 @@ class SmolVLAArenaModel(nn.Module):
         vlm_model_name = str(ckpt_args.get("vlm_model_name", "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"))
 
         use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
-        state_dim = COMBINED_STATE_DIM if (self.use_tactile and not use_token_fusion) else STATE_DIM
+        state_dim = (self.state_dim_raw + TACTILE_LATENT) if (self.use_tactile and not use_token_fusion) else self.state_dim_raw
         cfg = PreTrainedConfig.from_pretrained(str(pretrained_dir))
         cfg.input_features = {
             "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
@@ -233,10 +247,10 @@ class SmolVLAArenaModel(nn.Module):
                 for cam in CAMERAS
             },
         }
-        cfg.output_features = {"action": PolicyFeature(type=FeatureType.ACTION, shape=(ACTION_DIM,))}
+        cfg.output_features = {"action": PolicyFeature(type=FeatureType.ACTION, shape=(self.action_dim,))}
         cfg.normalization_mapping = {k: NormalizationMode.IDENTITY for k in ("VISUAL", "STATE", "ACTION")}
-        cfg.max_state_dim = 80 if (self.use_tactile and not use_token_fusion) else 48
-        cfg.max_action_dim = 48
+        cfg.max_state_dim = max(48, ((state_dim + 7) // 8) * 8)
+        cfg.max_action_dim = max(32, ((self.action_dim + 7) // 8) * 8)
         cfg.vlm_model_name = vlm_model_name
         cfg.load_vlm_weights = False
         cfg.chunk_size = self.chunk_size
@@ -308,17 +322,21 @@ class SmolVLAArenaModel(nn.Module):
         tac_ring: deque[np.ndarray],
         action_horizon: int,
     ) -> np.ndarray:
-        raw_state = np.asarray(obs["observation.state"], dtype=np.float32).reshape(STATE_DIM)
+        raw_state = np.asarray(obs["observation.state"], dtype=np.float32).reshape(self.state_dim_raw)
         norm_state = (raw_state - self.state_mean) / self.state_std
         state_t = torch.from_numpy(norm_state).unsqueeze(0).to(self.device)
 
         if self.use_tactile and self.tactile_encoder is not None:
             left = (
-                np.asarray(obs.get("observation.tactile.left", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
+                _canonicalize_side_tactile(
+                    np.asarray(obs.get("observation.tactile.left", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
+                )
                 / TACTILE_NORM_SCALE
             )
             right = (
-                np.asarray(obs.get("observation.tactile.right", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
+                _canonicalize_side_tactile(
+                    np.asarray(obs.get("observation.tactile.right", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
+                )
                 / TACTILE_NORM_SCALE
             )
             frame_tac = np.stack([left, right], axis=0)  # (2, 5, 12, 6)
@@ -371,7 +389,7 @@ class SmolVLAArenaModel(nn.Module):
             chunk = self.policy.predict_action_chunk(policy_batch)
 
         # chunk: (1, chunk_size, 46) — return full 50-step unnormalized chunk for temporal ensembling
-        chunk_np = chunk[0, :, :ACTION_DIM].float().cpu().numpy()
+        chunk_np = chunk[0, :, :self.action_dim].float().cpu().numpy()
         actions = (chunk_np * self.action_std[None, :] + self.action_mean[None, :]).astype(np.float64)
         return actions
 
@@ -389,50 +407,55 @@ class ChunkSmoother:
         chunk_size: int = 50,
         ensemble_k: float = 0.25,
         ema_alpha: float = 0.65,
+        action_dim: int = ACTION_DIM,
     ) -> None:
+        self.action_dim = int(action_dim)
         self.action_horizon = int(action_horizon)
         self.chunk_size = int(chunk_size)
         self.ensemble_k = float(ensemble_k)
         self.ema_alpha = float(ema_alpha)
 
-        # Conservative per-step (dt=1/30s) joint delta limits [rad/step] aligned with AR5-08 + L20 limits
-        max_dq = np.full(ACTION_DIM, 0.080, dtype=np.float64)
-        max_dq[0:14] = 0.045  # dual AR5-08 7-DoF arms (~1.35 rad/s)
-        # Thumb joints (lh_thumb: 14..17, rh_thumb: 30..33)
-        max_dq[14:18] = 0.045
-        max_dq[30:34] = 0.045
+        # Conservative per-step (dt=1/30s) joint delta limits [rad/step] aligned with AR5-08 + L20/O6 limits
+        max_dq = np.full(self.action_dim, 0.080, dtype=np.float64)
+        max_dq[0 : min(14, self.action_dim)] = 0.045  # dual AR5-08 7-DoF arms (~1.35 rad/s)
+        if self.action_dim == 46:
+            max_dq[14:18] = 0.045
+            max_dq[30:34] = 0.045
+        elif self.action_dim == 26:
+            max_dq[14:16] = 0.050
+            max_dq[20:22] = 0.050
         self.max_dq = max_dq
         # Max change in step-delta per 30Hz step (caps joint acceleration & jerk at boundaries)
-        self.max_ddq = np.where(np.arange(ACTION_DIM) < 14, 0.020, 0.035)
+        self.max_ddq = np.where(np.arange(self.action_dim) < 14, 0.020, 0.035)
 
         self._history: list[tuple[int, np.ndarray]] = []
         self._last_cmd: np.ndarray | None = None
-        self._last_dq: np.ndarray = np.zeros(ACTION_DIM, dtype=np.float64)
+        self._last_dq: np.ndarray = np.zeros(self.action_dim, dtype=np.float64)
         self._step_cursor: int = 0
 
     def reset(self) -> None:
         self._history.clear()
         self._last_cmd = None
-        self._last_dq = np.zeros(ACTION_DIM, dtype=np.float64)
+        self._last_dq = np.zeros(self.action_dim, dtype=np.float64)
         self._step_cursor = 0
 
     def step_chunk(self, raw_chunk: np.ndarray, cur_state: np.ndarray) -> np.ndarray:
-        """Consume a (chunk_size, 46) prediction and emit a C1-smooth (action_horizon, 46) chunk."""
+        """Consume a (chunk_size, D) prediction and emit a C1-smooth (action_horizon, D) chunk."""
         t0 = self._step_cursor
         self._history.append((t0, raw_chunk))
         # Prune chunks that no longer overlap [t0, t0 + action_horizon)
         self._history = [(s, ch) for (s, ch) in self._history if s + len(ch) > t0]
 
         if self._last_cmd is None:
-            self._last_cmd = np.asarray(cur_state, dtype=np.float64).reshape(ACTION_DIM).copy()
-            self._last_dq = np.zeros(ACTION_DIM, dtype=np.float64)
+            self._last_cmd = np.asarray(cur_state, dtype=np.float64).reshape(self.action_dim).copy()
+            self._last_dq = np.zeros(self.action_dim, dtype=np.float64)
 
-        out = np.zeros((self.action_horizon, ACTION_DIM), dtype=np.float64)
+        out = np.zeros((self.action_horizon, self.action_dim), dtype=np.float64)
         for h in range(self.action_horizon):
             t_abs = t0 + h
             # Temporal ensemble over all chunks covering t_abs (newer chunks get higher weight)
             w_sum = 0.0
-            acc = np.zeros(ACTION_DIM, dtype=np.float64)
+            acc = np.zeros(self.action_dim, dtype=np.float64)
             for s, ch in self._history:
                 idx = t_abs - s
                 if 0 <= idx < len(ch):
@@ -472,7 +495,7 @@ def build_metadata(model: SmolVLAArenaModel, model_name: str, model_version: str
         obs_keys.extend(["observation.tactile.left", "observation.tactile.right"])
     return {
         "schema": "evolabs.vtla.policy.v1",
-        "embodiment": "ar508_l20_bimanual.v1",
+        "embodiment": model.embodiment,
         "observation_keys": obs_keys,
         "image_layout": "HWC",
         "image_size": [model.image_size, model.image_size],
@@ -499,7 +522,7 @@ async def run_server() -> None:
 
     # Warmup one dummy forward pass before opening port so first episode latency is low
     dummy_obs = {
-        "observation.state": np.zeros(STATE_DIM, dtype=np.float32),
+        "observation.state": np.zeros(model.state_dim_raw, dtype=np.float32),
         "prompt": "Warmup.",
         "observation.images.head_left": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
         "observation.images.wrist_left": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
@@ -513,7 +536,11 @@ async def run_server() -> None:
     async def handler(websocket):
         await websocket.send(metadata_bytes)
         tac_ring: deque[np.ndarray] = deque(maxlen=model.tactile_history)
-        smoother = ChunkSmoother(action_horizon=action_horizon, chunk_size=model.chunk_size)
+        smoother = ChunkSmoother(
+            action_horizon=action_horizon,
+            chunk_size=model.chunk_size,
+            action_dim=model.action_dim,
+        )
         cur_ep: str | None = None
         async for raw in websocket:
             obs = unpackb(raw)

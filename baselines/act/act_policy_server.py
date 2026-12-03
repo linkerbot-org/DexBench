@@ -159,12 +159,26 @@ class TactileTokenEncoder(nn.Module):
         return torch.tanh(z - z0)
 
 
+def _canonicalize_side_tactile(arr: np.ndarray) -> np.ndarray:
+    """Convert single-hand tactile frame to canonical (5, 12, 6) (center-padding O6 10x4 if needed)."""
+    if arr.shape[-2:] == (12, 6):
+        return arr
+    if arr.shape[-2:] == (10, 4):
+        out = np.zeros((*arr.shape[:-2], 12, 6), dtype=arr.dtype)
+        out[..., 1:11, 1:5] = arr
+        return out
+    raise ValueError(f"Unsupported tactile shape {arr.shape} (expected (*, 12, 6) or (*, 10, 4))")
+
+
 class ACTArenaModel(nn.Module):
     def __init__(self, checkpoint_path: Path, device: torch.device) -> None:
         super().__init__()
         ckpt = torch.load(str(checkpoint_path), map_location="cpu", weights_only=False)
         ckpt_args = ckpt.get("args") or {}
         self.stats = ckpt["stats"]
+        self.state_dim_raw = int(len(self.stats["state_mean"]))
+        self.action_dim = int(len(self.stats["action_mean"]))
+        self.embodiment = "ar508_o6_bimanual.v1" if self.action_dim == 26 else "ar508_l20_bimanual.v1"
         self.use_tactile = not bool(ckpt_args.get("no_tactile", False))
         self.tactile_fusion = str(ckpt_args.get("tactile_fusion", "concat"))
         self.contact_gated = bool(ckpt_args.get("contact_gated", False))
@@ -173,7 +187,7 @@ class ACTArenaModel(nn.Module):
         self.tactile_history = int(ckpt_args.get("tactile_history", 8))
 
         use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
-        state_dim = STATE_DIM + (TACTILE_LATENT if (self.use_tactile and not use_token_fusion) else 0) + TASK_DIM
+        state_dim = self.state_dim_raw + (TACTILE_LATENT if (self.use_tactile and not use_token_fusion) else 0) + TASK_DIM
         input_features = {
             "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
             **{
@@ -206,7 +220,7 @@ class ACTArenaModel(nn.Module):
             dropout=0.1,
             kl_weight=float(ckpt_args.get("kl_weight", 10.0)),
             input_features=input_features,
-            output_features={"action": PolicyFeature(type=FeatureType.ACTION, shape=(ACTION_DIM,))},
+            output_features={"action": PolicyFeature(type=FeatureType.ACTION, shape=(self.action_dim,))},
             normalization_mapping={k: NormalizationMode.IDENTITY for k in norm_keys},
         )
         self.policy = ACTPolicy(cfg)
@@ -236,15 +250,19 @@ class ACTArenaModel(nn.Module):
 
     @torch.inference_mode()
     def infer(self, obs: dict, tac_ring: deque[np.ndarray]) -> np.ndarray:
-        raw_state = np.asarray(obs["observation.state"], dtype=np.float32).reshape(STATE_DIM)
+        raw_state = np.asarray(obs["observation.state"], dtype=np.float32).reshape(self.state_dim_raw)
         norm_state = (raw_state - self.state_mean) / self.state_std
         state_t = torch.from_numpy(norm_state).unsqueeze(0).to(self.device)
         task_t = torch.from_numpy(_prompt_to_task_onehot(str(obs.get("prompt") or ""))).unsqueeze(0).to(self.device)
 
         policy_batch: dict[str, torch.Tensor] = {}
         if self.use_tactile and self.tactile_encoder is not None:
-            left = np.asarray(obs.get("observation.tactile.left", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32) / TACTILE_NORM_SCALE
-            right = np.asarray(obs.get("observation.tactile.right", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32) / TACTILE_NORM_SCALE
+            left = _canonicalize_side_tactile(
+                np.asarray(obs.get("observation.tactile.left", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
+            ) / TACTILE_NORM_SCALE
+            right = _canonicalize_side_tactile(
+                np.asarray(obs.get("observation.tactile.right", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
+            ) / TACTILE_NORM_SCALE
             tac_ring.append(np.stack([left, right], axis=0))
             H = self.tactile_history
             cur = list(tac_ring)
@@ -282,31 +300,43 @@ class ACTArenaModel(nn.Module):
 
         with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=self.device.type == "cuda"):
             chunk = self.policy.predict_action_chunk(policy_batch)
-        chunk_np = chunk[0, :, :ACTION_DIM].float().cpu().numpy()
+        chunk_np = chunk[0, :, :self.action_dim].float().cpu().numpy()
         return (chunk_np * self.action_std[None, :] + self.action_mean[None, :]).astype(np.float64)
 
 
 class ChunkSmoother:
-    def __init__(self, action_horizon: int = 10, chunk_size: int = 50, ensemble_k: float = 0.25, ema_alpha: float = 0.65) -> None:
+    def __init__(
+        self,
+        action_horizon: int = 10,
+        chunk_size: int = 50,
+        ensemble_k: float = 0.25,
+        ema_alpha: float = 0.65,
+        action_dim: int = ACTION_DIM,
+    ) -> None:
+        self.action_dim = int(action_dim)
         self.action_horizon = int(action_horizon)
         self.chunk_size = int(chunk_size)
         self.ensemble_k = float(ensemble_k)
         self.ema_alpha = float(ema_alpha)
-        max_dq = np.full(ACTION_DIM, 0.080, dtype=np.float64)
-        max_dq[0:14] = 0.045
-        max_dq[14:18] = 0.045
-        max_dq[30:34] = 0.045
+        max_dq = np.full(self.action_dim, 0.080, dtype=np.float64)
+        max_dq[0 : min(14, self.action_dim)] = 0.045
+        if self.action_dim == 46:
+            max_dq[14:18] = 0.045
+            max_dq[30:34] = 0.045
+        elif self.action_dim == 26:
+            max_dq[14:16] = 0.050
+            max_dq[20:22] = 0.050
         self.max_dq = max_dq
-        self.max_ddq = np.where(np.arange(ACTION_DIM) < 14, 0.020, 0.035)
+        self.max_ddq = np.where(np.arange(self.action_dim) < 14, 0.020, 0.035)
         self._history: list[tuple[int, np.ndarray]] = []
         self._last_cmd: np.ndarray | None = None
-        self._last_dq: np.ndarray = np.zeros(ACTION_DIM, dtype=np.float64)
+        self._last_dq: np.ndarray = np.zeros(self.action_dim, dtype=np.float64)
         self._step_cursor: int = 0
 
     def reset(self) -> None:
         self._history.clear()
         self._last_cmd = None
-        self._last_dq = np.zeros(ACTION_DIM, dtype=np.float64)
+        self._last_dq = np.zeros(self.action_dim, dtype=np.float64)
         self._step_cursor = 0
 
     def step_chunk(self, raw_chunk: np.ndarray, cur_state: np.ndarray) -> np.ndarray:
@@ -314,13 +344,13 @@ class ChunkSmoother:
         self._history.append((t0, raw_chunk))
         self._history = [(s, ch) for (s, ch) in self._history if s + len(ch) > t0]
         if self._last_cmd is None:
-            self._last_cmd = np.asarray(cur_state, dtype=np.float64).reshape(ACTION_DIM).copy()
-            self._last_dq = np.zeros(ACTION_DIM, dtype=np.float64)
-        out = np.zeros((self.action_horizon, ACTION_DIM), dtype=np.float64)
+            self._last_cmd = np.asarray(cur_state, dtype=np.float64).reshape(self.action_dim).copy()
+            self._last_dq = np.zeros(self.action_dim, dtype=np.float64)
+        out = np.zeros((self.action_horizon, self.action_dim), dtype=np.float64)
         for h in range(self.action_horizon):
             t_abs = t0 + h
             w_sum = 0.0
-            acc = np.zeros(ACTION_DIM, dtype=np.float64)
+            acc = np.zeros(self.action_dim, dtype=np.float64)
             for s, ch in self._history:
                 idx = t_abs - s
                 if 0 <= idx < len(ch):
@@ -353,7 +383,7 @@ def build_metadata(model: ACTArenaModel, model_name: str, model_version: str, ac
         obs_keys.extend(["observation.tactile.left", "observation.tactile.right"])
     return {
         "schema": "evolabs.vtla.policy.v1",
-        "embodiment": "ar508_l20_bimanual.v1",
+        "embodiment": model.embodiment,
         "observation_keys": obs_keys,
         "image_layout": "HWC",
         "image_size": [model.image_size, model.image_size],
@@ -377,7 +407,7 @@ async def run_server() -> None:
     metadata_bytes = packb(build_metadata(model, model_name, model_version, action_horizon))
 
     dummy_obs = {
-        "observation.state": np.zeros(STATE_DIM, dtype=np.float32),
+        "observation.state": np.zeros(model.state_dim_raw, dtype=np.float32),
         "prompt": "Warmup.",
         "observation.images.head_left": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
         "observation.images.wrist_left": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
@@ -391,7 +421,11 @@ async def run_server() -> None:
     async def handler(websocket):
         await websocket.send(metadata_bytes)
         tac_ring: deque[np.ndarray] = deque(maxlen=model.tactile_history)
-        smoother = ChunkSmoother(action_horizon=action_horizon, chunk_size=model.chunk_size)
+        smoother = ChunkSmoother(
+            action_horizon=action_horizon,
+            chunk_size=model.chunk_size,
+            action_dim=model.action_dim,
+        )
         cur_ep: str | None = None
         async for raw in websocket:
             obs = unpackb(raw)

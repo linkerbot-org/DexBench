@@ -40,6 +40,17 @@ TACTILE_LATENT = 32
 COMBINED_STATE_DIM = STATE_DIM + TACTILE_LATENT  # 78
 
 
+def canonicalize_tactile_grid(arr: np.ndarray) -> np.ndarray:
+    """Convert tactile frame(s) to canonical (..., 12, 6) layout (center-padding O6 10x4 if needed)."""
+    if arr.shape[-2:] == (12, 6):
+        return arr
+    if arr.shape[-2:] == (10, 4):
+        out = np.zeros((*arr.shape[:-2], 12, 6), dtype=arr.dtype)
+        out[..., 1:11, 1:5] = arr
+        return out
+    raise ValueError(f"Unsupported tactile grid shape {arr.shape[-2:]} (expected (12, 6) or (10, 4))")
+
+
 def decode_frame_rgb(video_path: Path, frame_idx: int) -> np.ndarray:
     """Decode a single RGB frame (H, W, 3) uint8 from a short H.264 MP4 using PyAV."""
     with av.open(str(video_path)) as container:
@@ -107,8 +118,11 @@ class VTLASmolVLADataset(Dataset):
             self.traj_cache[ep["rel_dir"]] = {
                 "state": d["state"].astype(np.float32),
                 "action": d["action"].astype(np.float32),
-                "tactile": d["tactile"].astype(np.uint8),
+                "tactile": canonicalize_tactile_grid(d["tactile"].astype(np.uint8)),
             }
+        sample_traj = next(iter(self.traj_cache.values()))
+        self.state_dim = int(sample_traj["state"].shape[-1])
+        self.action_dim = int(sample_traj["action"].shape[-1])
 
         # Deterministic validation indices
         self.val_pairs: list[tuple[dict, int]] = []
@@ -155,7 +169,7 @@ class VTLASmolVLADataset(Dataset):
 
         # Action chunk [t .. t + chunk_size - 1], padded with last action if past end
         C = self.chunk_size
-        act_chunk = np.zeros((C, ACTION_DIM), dtype=np.float32)
+        act_chunk = np.zeros((C, self.action_dim), dtype=np.float32)
         act_is_pad = np.zeros((C,), dtype=np.bool_)
         for c in range(C):
             src_t = t + c
@@ -281,6 +295,8 @@ class SmolVLATouch(nn.Module):
         self,
         pretrained_dir: Path,
         vlm_model_name: str,
+        state_dim_raw: int = STATE_DIM,
+        action_dim: int = ACTION_DIM,
         image_size: int = 384,
         chunk_size: int = 50,
         tactile_history: int = 8,
@@ -292,6 +308,8 @@ class SmolVLATouch(nn.Module):
         tactile_scale_jitter: float = 0.0,
     ) -> None:
         super().__init__()
+        self.state_dim_raw = int(state_dim_raw)
+        self.action_dim = int(action_dim)
         self.use_tactile = bool(use_tactile)
         self.tactile_fusion = str(tactile_fusion)
         self.state_noise_std = float(state_noise_std)
@@ -299,7 +317,7 @@ class SmolVLATouch(nn.Module):
         self.contact_gated = bool(contact_gated)
         self.tactile_scale_jitter = float(tactile_scale_jitter)
         use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
-        state_dim = COMBINED_STATE_DIM if (self.use_tactile and not use_token_fusion) else STATE_DIM
+        state_dim = (self.state_dim_raw + TACTILE_LATENT) if (self.use_tactile and not use_token_fusion) else self.state_dim_raw
         cfg = PreTrainedConfig.from_pretrained(str(pretrained_dir))
         cfg.input_features = {
             "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
@@ -311,13 +329,13 @@ class SmolVLATouch(nn.Module):
             },
         }
         cfg.output_features = {
-            "action": PolicyFeature(type=FeatureType.ACTION, shape=(ACTION_DIM,))
+            "action": PolicyFeature(type=FeatureType.ACTION, shape=(self.action_dim,))
         }
         cfg.normalization_mapping = {
             k: NormalizationMode.IDENTITY for k in ("VISUAL", "STATE", "ACTION")
         }
-        cfg.max_state_dim = 80 if (self.use_tactile and not use_token_fusion) else 48
-        cfg.max_action_dim = 48
+        cfg.max_state_dim = max(48, ((state_dim + 7) // 8) * 8)
+        cfg.max_action_dim = max(32, ((self.action_dim + 7) // 8) * 8)
         cfg.vlm_model_name = vlm_model_name
         cfg.load_vlm_weights = False
         cfg.chunk_size = chunk_size
@@ -515,6 +533,8 @@ def main() -> None:
     model = SmolVLATouch(
         pretrained_dir=args.pretrained_dir,
         vlm_model_name=args.vlm_model_name,
+        state_dim_raw=train_ds.state_dim,
+        action_dim=train_ds.action_dim,
         image_size=args.image_size,
         chunk_size=args.chunk_size,
         tactile_history=args.tactile_history,
