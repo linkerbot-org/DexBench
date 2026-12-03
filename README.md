@@ -70,11 +70,14 @@ All official baselines are trained strictly offline on the public 350-episode da
 │   ├── ar508_l20_bimanual.v1.json
 │   ├── ar508_o6_bimanual.v1.json
 │   └── verify_policy_protocol.py
-├── baselines/                 # Official 2×2 baseline models (ACT & SmolVLA, Vision vs. Touch)
+├── baselines/                 # Official 3×2 baseline models (ACT, Diffusion Policy & SmolVLA)
 │   ├── README.md
 │   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
+│   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
 │   └── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
-├── scripts/                   # Dataset layout verification utilities
+├── scripts/                   # Dataset verification & tactile perturbation WebSocket proxy
+│   ├── verify_dataset.py
+│   └── tactile_perturb_proxy.py
 ├── tools/vtla-policy-check/   # Full static + offline Docker sandbox security checker CLI
 ├── src/vtla_bench/benchmark/  # Public scoring rules, S1–S7 YAML specs, judge & evidence modules
 ├── tests/                     # Pytest suite for public scoring rules & golden fixtures
@@ -116,7 +119,15 @@ vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --
 ```
 
 ### 4. Train & Submit an Official Baseline
-See [baselines/README.md](baselines/README.md) for `ACT-Touch` / `ACT-Vision` / `SmolVLA-Touch` / `SmolVLA-Vision` training commands and container submission to https://bench.luban.tech.
+See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands and container submission to https://bench.luban.tech.
+
+### 5. Paired Tactile Masking (`TRI`) & Perturbation Proxy
+Use `scripts/tactile_perturb_proxy.py` to interpose zero-masking (`--mode masked`), 7-channel `L1`/`L2` tactile degradations (`noise`, `gain`, `bias`, `failure`, `delay`, `dropout`, `deadband`), or OOD shifts transparently on any `evolabs.vtla.policy.v1` WebSocket policy server:
+```bash
+python3 scripts/tactile_perturb_proxy.py \
+  --port 8000 --upstream ws://127.0.0.1:8001 \
+  --mode perturb --factor noise --level L2 --seeds 1,2,3,4,5
+```
 
 ---
 

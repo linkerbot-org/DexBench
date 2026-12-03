@@ -25,9 +25,12 @@ jobs:
             starter/verify_policy_protocol.py \
             baselines/act/train_act_touch.py \
             baselines/act/act_policy_server.py \
+            baselines/diffusion/train_diffusion_policy.py \
+            baselines/diffusion/diffusion_policy_server.py \
             baselines/smolvla/train_smolvla_touch.py \
             baselines/smolvla/smolvla_policy_server.py \
-            scripts/verify_dataset.py
+            scripts/verify_dataset.py \
+            scripts/tactile_perturb_proxy.py
       - name: Run benchmark unit tests
         run: pytest
       - name: Run vtla-policy-check security & sandbox unit tests

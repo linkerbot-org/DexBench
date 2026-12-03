@@ -1,13 +1,15 @@
-# VTLA-Bench Official Baselines (2×2 Vision vs. Touch Matrix)
+# VTLA-Bench Official Baselines (3×2 Vision vs. Touch Matrix)
 
-This directory contains the full training and Luban Arena inference server code for all four official baseline policies evaluated strictly on the **public 350-episode VTLA-Bench dataset** (tasks `S1–S7`, 50 demos/task). Both **46-DoF `ar508_l20_bimanual.v1`** (`5×12×6` tactile) and **26-DoF `ar508_o6_bimanual.v1`** (`5×10×4` tactile, automatically center-padded to `12×6`) datasets and checkpoints are detected automatically from `traj.npz` / checkpoint `stats`:
+This directory contains the full training and Luban Arena inference server code for all six official baseline policies evaluated strictly on the **public 350-episode VTLA-Bench dataset** (tasks `S1–S7`, 50 demos/task). Both **46-DoF `ar508_l20_bimanual.v1`** (`5×12×6` tactile) and **26-DoF `ar508_o6_bimanual.v1`** (`5×10×4` tactile, automatically center-padded to `12×6`) datasets and checkpoints are detected automatically from `traj.npz` / checkpoint `stats`:
 
 | Baseline | Architecture | Modalities | Tactile Fusion Modes |
 |---|---|---|---|
-| **ACT-Touch** | ResNet18 + Tactile Encoder (32-dim) + CVAE Action Chunking | 46-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `concat` (contact-gated) or `token` (zero-anchored independent Transformer token) |
-| **ACT-Vision** | ResNet18 + CVAE Action Chunking | 46-DoF proprio + 3× RGB | `--no-tactile` |
-| **SmolVLA-Touch** | SmolVLM2-500M + Tactile Encoder + Flow Matching | 46-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `concat` (contact-gated) or `token` (zero-anchored VLM prefix token) |
-| **SmolVLA-Vision** | SmolVLM2-500M + Flow Matching | 46-DoF proprio + 3× RGB | `--no-tactile` |
+| **ACT-Touch** | ResNet18 + Tactile Encoder (32-dim) + CVAE Action Chunking | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `concat` (contact-gated) or `token` (zero-anchored independent Transformer token) |
+| **ACT-Vision** | ResNet18 + CVAE Action Chunking | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
+| **DiffPol-Touch** | 3× ResNet18 SpatialSoftmax + Tactile Encoder (32-dim) + 1D Conditional U-Net (DDIM) | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `token` (zero-anchored FiLM `environment_state` conditioning) |
+| **DiffPol-Vision** | 3× ResNet18 SpatialSoftmax + 1D Conditional U-Net (DDIM) | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
+| **SmolVLA-Touch** | SmolVLM2-500M + Tactile Encoder + Flow Matching | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `concat` (contact-gated) or `token` (zero-anchored VLM prefix token) |
+| **SmolVLA-Vision** | SmolVLM2-500M + Flow Matching | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
 
 ---
 
@@ -24,8 +26,8 @@ python3 scripts/verify_dataset.py --data-root ./vtla_data
 
 ## 2. Train Fair Public-350 Baselines
 
-### Option A: Zero-Anchored Independent Tactile Token (`v4-token`, Recommended)
-`--tactile-fusion token` encodes bilateral `5×12×6` tactile history via `TactileTokenEncoder` (`tanh(z - z0)` so zero contact maps strictly to the zero vector) and feeds it as an independent Transformer/VLM prefix token without perturbing proprioceptive state weights during free-space reaching:
+### Option A: Zero-Anchored Independent Tactile Conditioning (`v4-token`, Recommended)
+`TactileTokenEncoder` encodes bilateral `5×12×6` strided tactile history (`H=4, stride=10`) with zero-anchoring (`tanh(z - z0)` so zero contact maps strictly to the zero vector) and feeds it as an independent Transformer/VLM prefix token (`ACT`, `SmolVLA`) or FiLM conditioning vector (`Diffusion Policy`) without perturbing proprioceptive state weights during free-space reaching:
 
 ```bash
 # ACT-Touch (v4 zero-anchored tactile token + strided history H=4x10 + finger/token dropout)
@@ -37,6 +39,13 @@ python3 baselines/act/train_act_touch.py \
   --state-noise-std 0.015 \
   --tactile-fusion token --tactile-history 4 --tactile-stride 10 \
   --tactile-finger-dropout 0.25 --tactile-dropout 0.15 --tactile-scale-jitter 0.15
+
+# DiffPol-Touch (1D Conditional U-Net + DDIM + zero-anchored tactile FiLM conditioning + EMA)
+python3 baselines/diffusion/train_diffusion_policy.py \
+  --data-root ./vtla_data \
+  --out-dir ./checkpoints/diffpol_touch_pub350 \
+  --steps 25000 --batch-size 32 --horizon 48 \
+  --lr 1e-4 --lr-backbone 2e-5 --ema-decay 0.995
 
 # SmolVLA-Touch (v4 zero-anchored VLM tactile prefix token)
 python3 baselines/smolvla/train_smolvla_touch.py \
@@ -68,6 +77,14 @@ python3 baselines/act/train_act_touch.py \
   --lr 1e-4 --lr-backbone 2e-5 \
   --state-noise-std 0.015
 
+# DiffPol-Vision (strictly matched vision+proprio ablation)
+python3 baselines/diffusion/train_diffusion_policy.py \
+  --no-tactile \
+  --data-root ./vtla_data \
+  --out-dir ./checkpoints/diffpol_vision_pub350 \
+  --steps 25000 --batch-size 32 --horizon 48 \
+  --lr 1e-4 --lr-backbone 2e-5 --ema-decay 0.995
+
 # SmolVLA-Vision (strictly matched vision+proprio ablation)
 python3 baselines/smolvla/train_smolvla_touch.py \
   --no-tactile \
@@ -79,13 +96,13 @@ python3 baselines/smolvla/train_smolvla_touch.py \
   --state-noise-std 0.015
 ```
 
-*(Single-task specialist ablations are also supported via `--tasks S7 --recompute-stats`.)*
+*(Single-task specialist ablations are also supported in ACT & SmolVLA via `--tasks S7 --recompute-stats`.)*
 
 ---
 
 ## 3. Build, Self-Test, and Submit Container
 
-Both `act_policy_server.py` and `smolvla_policy_server.py` automatically inspect checkpoint metadata (`no_tactile`, `tactile_fusion`, `contact_gated`, `tactile_history`, `tactile_stride`) and build atop the prebuilt CUDA 12.8 base image `registry.sim.luban.tech/public/vtla-policy-base:cu128`:
+All three inference servers (`act_policy_server.py`, `diffusion_policy_server.py`, and `smolvla_policy_server.py`) automatically inspect checkpoint metadata (`no_tactile`, `tactile_fusion`, `contact_gated`, `tactile_history`, `tactile_stride`, `stats`) and build atop the prebuilt CUDA 12.8 base image `registry.sim.luban.tech/public/vtla-policy-base:cu128`:
 
 ```bash
 # Build ACT-Touch / ACT-Vision container (~5s incremental layer on public base)
@@ -94,6 +111,13 @@ docker build -f baselines/act/Dockerfile.act \
   --build-arg MODEL_NAME=act-touch \
   --build-arg MODEL_VERSION=v4-pub350-s1-s7 \
   -t my-act-touch:v4 baselines/act/
+
+# Build DiffPol-Touch / DiffPol-Vision container
+docker build -f baselines/diffusion/Dockerfile.diffusion \
+  --build-arg CHECKPOINT_FILE=checkpoints/diffpol_touch_pub350/best.pt \
+  --build-arg MODEL_NAME=diffpol-touch \
+  --build-arg MODEL_VERSION=v4-pub350-s1-s7 \
+  -t my-diffpol-touch:v4 baselines/diffusion/
 
 # Offline read-only sandbox verification
 docker run --rm -d --name vtla-test --gpus all --network none --read-only --tmpfs /tmp \
