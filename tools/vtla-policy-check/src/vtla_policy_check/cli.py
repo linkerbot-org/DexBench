@@ -9,7 +9,12 @@ import math
 from . import __version__
 from .contracts import load
 from .docker_runner import DockerCLI, DockerSandbox
-from .limits import DEFAULT_STEPS, REQUEST_TIMEOUT_S, STARTUP_TIMEOUT_S
+from .limits import (
+    DEFAULT_STEPS,
+    INTERNET_REQUEST_TIMEOUT_S,
+    REQUEST_TIMEOUT_S,
+    STARTUP_TIMEOUT_S,
+)
 from .probe import ProtocolProbe
 from .protocol import ProtocolFault, platform_fault
 
@@ -24,33 +29,49 @@ def _positive(value):
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="vtla-policy-check",
-        description="Static OCI checks and offline evolabs.vtla.policy.v1 protocol replay.",
+        description="Static OCI checks and evolabs.vtla.policy.v1 sandbox protocol replay.",
     )
     parser.add_argument("image", help="local OCI/Docker image name or digest; never pulled")
     parser.add_argument("--contract", required=True, help="embodiment contract id")
     parser.add_argument("--steps", type=int, default=DEFAULT_STEPS)
     parser.add_argument("--gpus", help="Docker GPU expression, 'all', or 'none'; default follows image label")
+    parser.add_argument(
+        "--network",
+        choices=("auto", "offline", "internet"),
+        default="auto",
+        help="Sandbox network mode ('auto' uses org.evolabs.vtla.network label, defaulting to offline --internal)",
+    )
     parser.add_argument("--startup-timeout", type=_positive, default=STARTUP_TIMEOUT_S)
-    parser.add_argument("--request-timeout", type=_positive, default=REQUEST_TIMEOUT_S)
+    parser.add_argument("--request-timeout", type=_positive, default=None)
     parser.add_argument("--seed", type=int, default=202)
     parser.add_argument("--version", action="version", version=__version__)
     return parser
 
 
 def check_image(image, contract_id, *, steps=DEFAULT_STEPS, gpus=None, seed=202,
-                startup_timeout=STARTUP_TIMEOUT_S, request_timeout=REQUEST_TIMEOUT_S,
-                docker=None):
+                startup_timeout=STARTUP_TIMEOUT_S, request_timeout=None,
+                network="auto", docker=None):
     load(contract_id)  # 本地合同未知是工具/配置错误，不启动容器。
     docker = docker or DockerCLI()
     static = docker.inspect_image(image, contract_id)
+    if network == "auto":
+        effective_network = "internet" if static.get("network_mode") == "internet" else "offline"
+    else:
+        effective_network = network
+    eff_req_timeout = (
+        request_timeout
+        if request_timeout is not None
+        else (INTERNET_REQUEST_TIMEOUT_S if effective_network == "internet" else REQUEST_TIMEOUT_S)
+    )
     sandbox = DockerSandbox(image, contract_id, gpu_count=static["gpu_count"], gpus=gpus,
-                            seed=seed, cli=docker)
+                            seed=seed, network_mode=effective_network, cli=docker)
     report = {"schema": "evolabs.vtla.policy-check.v1", "ok": False,
-              "image": image, "contract": contract_id, "static": static}
+              "image": image, "contract": contract_id, "network_mode": effective_network,
+              "static": static}
     try:
         endpoint = sandbox.start()
         probe = ProtocolProbe(endpoint, contract_id, steps=steps,
-                              startup_timeout=startup_timeout, request_timeout=request_timeout,
+                              startup_timeout=startup_timeout, request_timeout=eff_req_timeout,
                               container_running=sandbox.container_running)
         report.update(probe.run(), ok=True)
     except ProtocolFault as fault:
@@ -73,7 +94,7 @@ def main(argv=None):
     try:
         report = check_image(args.image, args.contract, steps=args.steps, gpus=args.gpus,
                              seed=args.seed, startup_timeout=args.startup_timeout,
-                             request_timeout=args.request_timeout)
+                             request_timeout=args.request_timeout, network=args.network)
     except ProtocolFault as fault:
         report.update(stage=getattr(fault, "stage", None) or "static", fault=fault.as_dict())
     except (ValueError, OSError) as error:

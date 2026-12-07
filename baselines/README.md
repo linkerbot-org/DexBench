@@ -13,13 +13,24 @@ This directory contains the full training and Luban Arena inference server code 
 
 ---
 
-## 1. Download & Verify the Official Dataset (350 Episodes, S1–S7)
+## 1. Download & Verify the Official Dataset (L20 46-DoF & O6 26-DoF Cohorts, 350 Episodes Each)
+
+The ModelScope dataset repository `luban-arena/vtla-bench-dataset` provides two 350-episode (`S1–S7`, 50 demos/task) cohorts:
 
 ```bash
 pip install -U modelscope
-modelscope download --dataset luban-arena/vtla-bench-dataset --local_dir ./vtla_data
+
+# Cohort A: LinkerHand L20 Bimanual · 46-DoF (5×12×6 tactile, 720 bilateral taxels)
+modelscope download --dataset luban-arena/vtla-bench-dataset \
+  --exclude "o6/*" --local_dir ./vtla_data
 # Unzip S1–S7 archives under ./vtla_data/, then verify layout:
-python3 scripts/verify_dataset.py --data-root ./vtla_data
+python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
+
+# Cohort B: LinkerHand O6 Bimanual · 26-DoF (o6-v0.1-beta, 21.87 GiB, 5×10×4 tactile)
+modelscope download --dataset luban-arena/vtla-bench-dataset \
+  --include "o6/*" --local_dir ./vtla_data_o6
+# Unzip o6/*.zip archives under ./vtla_data_o6/o6/, then verify layout:
+python3 scripts/verify_dataset.py --data-root ./vtla_data_o6 --expected-dof 26
 ```
 
 ---

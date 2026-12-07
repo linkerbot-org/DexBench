@@ -23,6 +23,7 @@ jobs:
           python3 -m py_compile \
             starter/server.py \
             starter/verify_policy_protocol.py \
+            starter/agent_api/agent_server.py \
             baselines/act/train_act_touch.py \
             baselines/act/act_policy_server.py \
             baselines/diffusion/train_diffusion_policy.py \

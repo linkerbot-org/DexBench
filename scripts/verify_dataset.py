@@ -44,6 +44,9 @@ def main() -> int:
     if not root.is_dir():
         print(f"[FAIL] Dataset directory not found: {root}")
         return 1
+    if not any((root / t).is_dir() for t in EXPECTED_TASKS) and (root / "o6").is_dir():
+        root = root / "o6"
+        print(f"[INFO] Auto-selected O6 cohort subdirectory: {root}")
 
     if args.tasks.strip():
         target_tasks = tuple(t.strip() for t in args.tasks.split(",") if t.strip())

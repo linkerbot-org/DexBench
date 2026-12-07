@@ -47,6 +47,7 @@ def test_valid_cpu_image():
     (("Config", "Entrypoint"), None, "image_entrypoint_required"),
     (("Config", "Labels", "org.evolabs.vtla.gpu-count"), "-1", "image_gpu_count_invalid"),
     (("Config", "Labels", "org.evolabs.vtla.gpu-memory-gb"), "nan", "image_gpu_memory_invalid"),
+    (("Config", "Labels", "org.evolabs.vtla.network"), "vpn", "image_network_label_invalid"),
 ])
 def test_static_reason_codes(path, value, reason):
     document = copy.deepcopy(image_document())
@@ -64,3 +65,15 @@ def test_default_gpu_count_is_one():
     document = image_document()
     del document["Config"]["Labels"]["org.evolabs.vtla.gpu-count"]
     assert validate_image(document, RIGHT)["gpu_count"] == 1
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    (None, None),
+    ("offline", "offline"),
+    ("INTERNET", "internet"),
+])
+def test_network_label_modes(raw, expected):
+    document = image_document()
+    if raw is not None:
+        document["Config"]["Labels"]["org.evolabs.vtla.network"] = raw
+    assert validate_image(document, RIGHT)["network_mode"] == expected

@@ -38,6 +38,16 @@ def _gpu_memory(labels):
     return value
 
 
+def _network_mode(labels):
+    raw = labels.get(LABEL_PREFIX + "network")
+    if raw is None:
+        return None
+    val = str(raw).strip().lower()
+    if val not in ("offline", "internet"):
+        raise _static_fault("image_network_label_invalid", raw)
+    return val
+
+
 def validate_image(document, contract_id):
     """校验 ``docker image inspect`` 的单条 JSON；输入不可信，缺字段一律 fail closed。"""
     try:
@@ -67,6 +77,7 @@ def validate_image(document, contract_id):
     if not entrypoint and not cmd:
         raise _static_fault("image_entrypoint_required")
     gpu_count, gpu_memory = _gpu_count(labels), _gpu_memory(labels)
+    network_mode = _network_mode(labels)
     return {
         "image_id": document.get("Id"),
         "repo_digests": document.get("RepoDigests") or [],
@@ -74,6 +85,7 @@ def validate_image(document, contract_id):
         "user": user,
         "gpu_count": gpu_count,
         "gpu_memory_gb": gpu_memory,
+        "network_mode": network_mode,
     }
 
 

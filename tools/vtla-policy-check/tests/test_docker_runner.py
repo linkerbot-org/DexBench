@@ -39,7 +39,21 @@ def test_sandbox_is_internal_read_only_unprivileged_and_cleaned_up():
     assert "--read-only" in run and "--cap-drop" in run and "ALL" in run
     assert run[run.index("--user") + 1] == "65532:65532"
     assert "--gpus" not in run and "VTLA_EMBODIMENT=ar508_o6_right.v1" in run
+    assert "VTLA_NETWORK_MODE=offline" in run
     assert sandbox.container_running()
     assert sandbox.close() == []
     assert docker.commands[-2][:3] == ("container", "rm", "-f")
     assert docker.commands[-1][:2] == ("network", "rm")
+
+
+def test_sandbox_internet_mode_allows_bridge_egress():
+    docker = FakeDocker()
+    sandbox = DockerSandbox(
+        "local:agent", "ar508_l20_bimanual.v1", gpu_count=0, network_mode="internet", cli=docker
+    )
+    assert sandbox.start() == "ws://172.30.0.2:8000/"
+    create = next(command for command in docker.commands if command[:2] == ("network", "create"))
+    assert "--internal" not in create
+    run = next(command for command in docker.commands if command[0] == "run")
+    assert "VTLA_NETWORK_MODE=internet" in run
+    assert sandbox.close() == []

@@ -2,7 +2,7 @@
 
 本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
 
-> **状态说明**：本文档覆盖 **L20 右手**（合同 `ar508_l20_right.v1`，23 DoF）、**L20 双手**（合同 `ar508_l20_bimanual.v1`，46 DoF）及 **O6 右手**（合同 `ar508_o6_right.v1`，13 DoF）三条 Luban Arena 评测赛道。赛道是否开放接收公开提交以 [Luban Arena](https://bench.luban.tech) 实时状态为准；`vtla-policy-check` 本地通过只验证镜像与容器推理协议，不等于赛道已开放、托管沙箱验收通过或任务成功率达标。完整规则见 [spec.zh-CN.md](spec.zh-CN.md)。
+> **状态说明**：本文档覆盖 **L20 双手**（主赛道合同 `ar508_l20_bimanual.v1`，46 DoF）、**O6 双手**（合同 `ar508_o6_bimanual.v1`，26 DoF）、**L20 右手**（合同 `ar508_l20_right.v1`，23 DoF）及 **O6 右手**（合同 `ar508_o6_right.v1`，13 DoF）四类 Luban Arena 本体合同。赛道是否开放接收公开提交以 [Luban Arena](https://bench.luban.tech) 实时状态为准；`vtla-policy-check` 本地通过只验证镜像与容器推理协议，不等于赛道已开放、托管沙箱验收通过或任务成功率达标。完整规则见 [spec.zh-CN.md](spec.zh-CN.md)；若接入外部 VLM / LLM / Agent HTTP API 打榜，请同时阅读 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)。
 
 ## 1. 准备本地自检环境
 
@@ -42,12 +42,21 @@ vtla-policy-check vtla-reference-policy:l20-right \
   --steps 50 \
   --gpus none
 
-# L20 双手赛道（ar508_l20_bimanual.v1）
+# L20 双手赛道（ar508_l20_bimanual.v1，46 DoF）
 docker build -f reference/Dockerfile \
   --build-arg VTLA_EMBODIMENT=ar508_l20_bimanual.v1 \
   -t vtla-reference-policy:l20-bimanual .
 vtla-policy-check vtla-reference-policy:l20-bimanual \
   --contract ar508_l20_bimanual.v1 \
+  --steps 50 \
+  --gpus none
+
+# O6 双手赛道（ar508_o6_bimanual.v1，26 DoF）
+docker build -f reference/Dockerfile \
+  --build-arg VTLA_EMBODIMENT=ar508_o6_bimanual.v1 \
+  -t vtla-reference-policy:o6-bimanual .
+vtla-policy-check vtla-reference-policy:o6-bimanual \
+  --contract ar508_o6_bimanual.v1 \
   --steps 50 \
   --gpus none
 ```
@@ -81,11 +90,11 @@ ENTRYPOINT ["python", "-m", "vtla_policy_check.reference_server"]
 
 接入自有模型时的关键要求：
 
-- **全离线打包**：代码、依赖与模型权重必须在 `docker build` 阶段打入镜像；评测沙箱全程断网（仅保留 Pod 内 `lo` 回环），运行时任何 Hugging Face / PyPI / Torch Hub 下载都会直接失败。
+- **打包与网络模式**：本地权重模型请在 `docker build` 阶段将代码、依赖与权重全部打入镜像（运行时不可动态 `pip`/Hugging Face 下载；可声明 `org.evolabs.vtla.network="offline"` 强制全断网评测）。若接入外部 VLM / LLM / Agent HTTP(S) API，可声明 `org.evolabs.vtla.network="internet"`（`Online / API` 模式，单步超时 `120 s`，详见 [`docs/agent-api-guide.zh-CN.md`](agent-api-guide.zh-CN.md) 与 [`starter/agent_api/`](../starter/agent_api/)）。
 - **监听与入口**：必须声明非 root 数字或命名 `USER`，并提供 `ENTRYPOINT` 或 `CMD`；服务监听 `0.0.0.0:${VTLA_PORT}`（缺省 `8000`），每条连接先发一帧固定字节的 MessagePack `metadata`，再循环收观测回动作。
 - **只读根文件系统**：沙箱以 `readOnlyRootFilesystem: true`、UID `65532:65532`、`drop ALL capabilities` 运行，仅 `/tmp`（上限 8 GiB）可写；请将 `HOME`、`XDG_CACHE_HOME` 等指向 `/tmp`。
 - **GPU 声明**：需要单卡推理的策略请将标签设为 `org.evolabs.vtla.gpu-count=1`（缺省未写时按 `1` 处理，平台当前上限为 `1`），并按 `VTLA_DEVICE` 选择设备；`gpu-count=0` 的镜像在托管沙箱中会被注入 `NVIDIA_VISIBLE_DEVICES=void`，看不到宿主 GPU。
-- **官方预构建 CUDA 12.8 公共基础镜像与基线模板**：平台提供预装 PyTorch 2.7 + CUDA 12.8（原生兼容评测节点 RTX PRO 5000 Blackwell）+ LeRobot + `websockets` + `msgpack` 的公共底座 `registry.sim.luban.tech/public/vtla-policy-base:cu128`。可直接基于仓库根目录下的 [`starter/Dockerfile`](../starter/Dockerfile) 在数秒内完成增量打包，或参考 [`baselines/`](../baselines/) 中 `ACT` 与 `SmolVLA`（含 `concat` 接触门控与 `token` 零锚点独立触觉 Token 两种融合架构）的完整训练及推理容器实现。
+- **官方预构建 CUDA 12.8 公共基础镜像与基线模板**：平台提供预装 PyTorch 2.7 + CUDA 12.8（原生兼容评测节点 RTX PRO 5000 Blackwell）+ LeRobot + `websockets` + `msgpack` 的公共底座 `registry.sim.luban.tech/public/vtla-policy-base:cu128`。可直接基于仓库根目录下的 [`starter/Dockerfile`](../starter/Dockerfile) 在数秒内完成增量打包，或参考 [`baselines/`](../baselines/) 中 `ACT`、`Diffusion Policy` 与 `SmolVLA`（`3×2` 视觉 vs. 触觉基线矩阵）的完整训练及推理容器实现。
 - **宿主驱动兼容（待公布矩阵 D1）**：请勿仅根据本机 GPU 可运行推断线上节点兼容；正式开放时以提交页公布的评测节点 GPU 型号与最低 NVIDIA 驱动版本矩阵为准。
 
 ## 4. 自检自有本地镜像
@@ -139,8 +148,8 @@ checker 依次校验镜像架构（`linux/amd64`）、解压体积上限（30 GB
 
 ## 6. 提交前核对清单
 
-- [ ] 镜像架构为 `linux/amd64`，含 `org.evolabs.vtla.protocol=1`、`org.evolabs.vtla.embodiment`（`ar508_l20_right.v1` / `ar508_l20_bimanual.v1` / `ar508_o6_right.v1`）、`org.evolabs.vtla.gpu-count`（`0` 或 `1`），声明非 root `USER` 与有效入口。
-- [ ] 所有模型权重、分词器/处理器与依赖均在镜像内，零外网依赖，运行时只写 `/tmp`。
+- [ ] 镜像架构为 `linux/amd64`，含 `org.evolabs.vtla.protocol=1`、`org.evolabs.vtla.embodiment`（`ar508_l20_bimanual.v1` / `ar508_o6_bimanual.v1` / `ar508_l20_right.v1` / `ar508_o6_right.v1`）、`org.evolabs.vtla.gpu-count`（`0` 或 `1`），可选声明 `org.evolabs.vtla.network`（`"offline"` 或 `"internet"`），并声明非 root `USER` 与有效入口。
+- [ ] 运行时只写 `/tmp`；离线模型权重与分词器/处理器已全部打入镜像（联网 `Online / API` 适配器见 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)）。
 - [ ] WebSocket 首帧 `metadata` 字段完整、跨连接字节完全恒定，且不含任何密钥或宿主敏感路径。
 - [ ] 新连接或 `vtla.episode_id` 变化时清空跨集隐状态，动作满足 30 Hz `absolute_joint_position_rad` 合同维度与有限值要求。
 - [ ] 本机 `vtla-policy-check` 50 步自检返回 `ok: true`。

@@ -10,14 +10,17 @@
 
 VTLA-Bench 评测沙箱对参赛容器内部架构完全黑盒，不限定算法范式——只要容器对外实现统一的 **`evolabs.vtla.policy.v1`**（WebSocket + MessagePack）推理协议，即可进入正式隐藏集评测并计入榜单。
 
-### 唯一核心前提：全离线容器化（`net-lockdown`）
+### 两种合规运行模式：本地全离线沙箱 vs. 受控公网 Agent API（`Online / API`）
 
-为防止数据泄漏并保证评测可复现，正式 K8s 评测沙箱强制执行 **`net-lockdown`**（iptables 仅放行回环 `lo`，阻断全部外网出向流量）与只读根文件系统：
+评测沙箱支持两种合规运行模式，在主榜同台排名并通过徽标透明区分：
 
-- **不允许**：在评测推理期间请求任何公网大模型 API（如外部 OpenAI / Gemini / DeepSeek / 自建公网推理服务），出网连接会被沙箱直接丢弃。
-- **推荐做法**：将本地轻量 VLM/LLM（如量化后的 Qwen2.5-VL-3B/7B、SmolVLM2 等）与你的规划器、技能库、IK / 触觉闭环控制器**一起打包进同一个 Docker 镜像**，在容器内部通过同进程或 `127.0.0.1` 完成调用。
-
-> 说明：若团队后续需要评测依赖外部闭源 API 的云端 Agent，需由平台另设与离线主榜隔离的在线特别赛道；正式主榜严格保持离线沙箱评测。
+1. **受控联网模式（`Online / API`，适合外部大模型 / 云端 Agent API）**：
+   - 在 Dockerfile 声明 `LABEL org.evolabs.vtla.network="internet"`（平台开启公网出网开关时的默认模式），容器无需打包大模型权重（支持 `org.evolabs.vtla.gpu-count="0"` 纯 CPU 极轻量适配器），允许访问公网 IPv4 HTTPS API，同时由 `net-lockdown` 严格封禁一切私网、K8s、云元数据与平台控制面地址。
+   - 单步推理超时自动放宽至 **`120 s`**，成绩进入主榜并自动标注 **`Online / API`** 徽标。
+   - **完整教程与零 GPU 异步适配器模板**见 **[agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)** 与 [`starter/agent_api/`](../starter/agent_api/)。
+2. **全离线容器模式（`Offline`，适合本地权重与高频闭环 Agent）**：
+   - 在 Dockerfile 声明 `LABEL org.evolabs.vtla.network="offline"`，评测 Pod 仅放行回环 `lo`，完全阻断外网流量（无 `Online / API` 徽标，单步超时 **`30 s`**）。
+   - 将本地轻量 VLM/LLM（如量化后的 Qwen2.5-VL-3B/7B、SmolVLM2 等）与规划器、技能库、IK / 触觉闭环控制器**一起打包进同一个 Docker 镜像**，在容器内部通过同进程或 `127.0.0.1` 完成调用。
 
 ---
 
@@ -27,12 +30,12 @@ VTLA-Bench 评测沙箱对参赛容器内部架构完全黑盒，不限定算法
 
 | 约束维度 | 硬性规范 | 对 Agentic 策略的工程建议 |
 | :--- | :--- | :--- |
-| **镜像架构与体积** | `linux/amd64`，解压后 **`≤ 30 GB`** | 本地 VLM/LLM 权重建议采用 FP8 / AWQ / GPTQ / GGUF 4-bit 量化打入镜像 |
-| **用户与文件系统** | 非 root 运行（如 `USER 65532:65532`），rootfs 只读，`/tmp` tmpfs **`8 GiB`** | 必须设置 `HOME=/tmp`，所有模型缓存、规划日志、推理引擎临时文件均写入 `/tmp` |
-| **容器启动超时** | 从启动到 WebSocket 首次返回 metadata **`≤ 600 s`**（平台侧含 relay 预算，建议 `< 180 s`） | 在服务 `listen` 之前完成 VLM/模型权重加载与 warm-up，避免首帧超时 |
-| **单次推理超时** | 单次 `observation -> actions` 硬上限 **`30 s`** | 利用「快慢双系统」：关键节点触发慢规划（几百 ms～数秒），其余步由底层技能 `< 5 ms` 输出 |
-| **控制频率与动作语义** | `30 Hz`，`absolute_joint_position_rad`（`float32`） | 动作块形状为 `(action_horizon, dims)`，`1 ≤ action_horizon ≤ 1000` |
-| **支持本体合同** | `ar508_l20_bimanual.v1`（**46 维**）<br>`ar508_l20_right.v1`（**23 维**） | 双臂含左右各 7-DoF ROKAE AR5-08 + 16-DoF LinkerHand L20；单臂为右臂 + 右手 |
+| **镜像架构与体积** | `linux/amd64`，解压后 **`≤ 30 GB`** | 离线模式建议采用 FP8 / AWQ / 4-bit 量化；联网 API 模式仅需 ~200 MB 轻量适配器 |
+| **用户与文件系统** | 非 root 运行（如 `USER 65532:65532`），rootfs 只读，`/tmp` tmpfs 可写 | 必须设置 `HOME=/tmp`，所有模型缓存、规划日志、推理引擎临时文件均写入 `/tmp` |
+| **容器启动超时** | 从启动到 WebSocket 首次返回 metadata **`≤ 600 s`**（建议 `< 180 s`） | 在服务 `listen` 之前完成本地权重加载与 warm-up，避免首帧超时 |
+| **单次推理超时** | 离线模式 **`30 s`**；联网 `Online / API` 模式 **`120 s`** | 本地策略利用「快慢双系统」；远程 API 策略推荐 `action_horizon=30..60` 异步并发插值 |
+| **控制频率与动作语义** | `30 Hz`，`absolute_joint_position_rad`（`float32` / `float64`） | 动作块形状为 `(action_horizon, dims)`，`1 ≤ action_horizon ≤ 1000` |
+| **支持本体合同** | `ar508_l20_bimanual.v1`（**46 维**）<br>`ar508_o6_bimanual.v1`（**26 维**）<br>`ar508_l20_right.v1`（**23 维**） | 双臂含左右各 7-DoF ROKAE AR5-08 + 双手 LinkerHand L20（16×2）或 LinkerHand O6（6×2） |
 
 ---
 

@@ -46,9 +46,11 @@ class DockerCLI:
 
 
 class DockerSandbox:
-    def __init__(self, image, contract_id, *, gpu_count, gpus=None, seed=202, cli=None):
+    def __init__(self, image, contract_id, *, gpu_count, gpus=None, seed=202,
+                 network_mode="offline", cli=None):
         self.image, self.contract_id = image, contract_id
         self.gpu_count, self.gpus, self.seed = gpu_count, gpus, seed
+        self.network_mode = "internet" if network_mode == "internet" else "offline"
         self.docker = cli or DockerCLI()
         self.token = uuid.uuid4().hex[:12]
         self.container = f"vtla-check-{self.token}"
@@ -56,7 +58,11 @@ class DockerSandbox:
         self.endpoint = None
 
     def start(self):
-        result = self.docker.run("network", "create", "--internal", "--driver", "bridge", self.network)
+        net_cmd = ["network", "create"]
+        if self.network_mode != "internet":
+            net_cmd.append("--internal")
+        net_cmd += ["--driver", "bridge", self.network]
+        result = self.docker.run(*net_cmd)
         if result.returncode:
             self.network = None
             raise platform_fault("docker_network_create_failed", result.stderr.strip()[-500:])
@@ -67,6 +73,7 @@ class DockerSandbox:
             "--user", f"{SANDBOX_UID}:{SANDBOX_GID}",
             "--env", "VTLA_PORT=8000", "--env", f"VTLA_EMBODIMENT={self.contract_id}",
             "--env", f"VTLA_SEED={self.seed}",
+            "--env", f"VTLA_NETWORK_MODE={self.network_mode}",
             "--env", f"VTLA_DEVICE={'cpu' if self.gpu_count == 0 else 'cuda:0'}",
             "--env", "HOME=/tmp", "--env", "PYTHONDONTWRITEBYTECODE=1",
         ]

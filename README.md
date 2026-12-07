@@ -13,8 +13,8 @@
 **VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
-- **Official Training Dataset (350 demos, S1–S7)**: https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset
-- **中文参赛与协议文档**: [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
+- **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset
+- **中文参赛与协议文档**: [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
 
 ---
 
@@ -52,11 +52,13 @@ All official baselines are trained strictly offline on the public 350-episode da
 | **ACT-Touch** | Vision + Proprio + Tactile | **9.338** | **3.08** | **1.80** | 0.90 | **0.90** | **25.31** | **6.15** | 27.23 |
 | **SmolVLA-Touch** | Vision + Proprio + Tactile | **1.575** | **0.90** | **1.50** | 0.00 | 0.68 | **0.60** | 1.35 | **6.00** |
 | **SmolVLA-Vision** | Vision + Proprio | **1.543** | 0.00 | 0.60 | 0.00 | **1.12** | 0.00 | **5.33** | 3.75 |
-| **π0.5 (`vtla-pi05-30hz`)** | Vision + Proprio | **0.632** | 0.00 | 0.00 | 0.00 | 0.00 | 0.90 | 0.23 | 3.30 |
+| **π0.5 (`pi0.5-wo-subtasks-1203`)** | Vision + Proprio | **0.868** | 0.00 | 0.60 | 0.00 | 2.02 | 0.23 | 0.23 | 3.00 |
+| **DiffPol-Touch** | Vision + Proprio + Tactile | **0.857** | 0.00 | 0.00 | **0.45** | 0.00 | 0.00 | **2.25** | 3.30 |
+| **DiffPol-Vision** | Vision + Proprio | **0.836** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | **2.25** | **3.60** |
 
 > **Key Takeaways & Arena Telemetry**:
-> - Tactile sensing yields strong gains on contact-critical tasks across both architectures — e.g., `ACT-Touch` outperforms `ACT-Vision` on **5 of 7 tasks**, including **S1 Slip Arrest** (`3.08` vs. `0.00`), **S5 Tactile Handover** (`25.31` vs. `4.65`, **+444%**), and **S6 Deformable Cup Stack** (`6.15` vs. `3.45`, **+78%**), while leaving ~85 points of headroom toward the privileged oracle (`95.3`).
-> - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), and policy round-trip inference latency (`lat_ms`).
+> - Tactile sensing improves performance on contact-critical manipulation across all three architectures: `ACT-Touch` outperforms `ACT-Vision` on **5 of 7 tasks** — including **S1 Slip Arrest** (`3.08` vs. `0.00`), **S5 Tactile Handover** (`25.31` vs. `4.65`, **+444%**), and **S6 Deformable Cup Stack** (`6.15` vs. `3.45`, **+78%**) — while `SmolVLA-Touch` (`1.575` vs. `1.543`) and `DiffPol-Touch` (`0.857` vs. `0.836`, unlocking blind insertion progress on `S3`) both surpass their vision-only counterparts overall, leaving ~85 points of headroom toward the privileged oracle (`95.3`).
+> - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), and network mode (`Offline` vs. `Online / API`).
 
 ---
 
@@ -64,9 +66,10 @@ All official baselines are trained strictly offline on the public 350-episode da
 
 ```text
 ├── assets/                    # Benchmark visual overview
-├── starter/                   # Minimal evolabs.vtla.policy.v1 WebSocket starter & protocol verifier
+├── starter/                   # Minimal evolabs.vtla.policy.v1 WebSocket starter & Agent API adapter
 │   ├── Dockerfile
 │   ├── server.py
+│   ├── agent_api/             # Zero-GPU async HTTP(S) VLM/Agent API adapter (Online / API mode)
 │   ├── ar508_l20_bimanual.v1.json
 │   ├── ar508_o6_bimanual.v1.json
 │   └── verify_policy_protocol.py
@@ -78,10 +81,10 @@ All official baselines are trained strictly offline on the public 350-episode da
 ├── scripts/                   # Dataset verification & tactile perturbation WebSocket proxy
 │   ├── verify_dataset.py
 │   └── tactile_perturb_proxy.py
-├── tools/vtla-policy-check/   # Full static + offline Docker sandbox security checker CLI
+├── tools/vtla-policy-check/   # Static OCI + Docker sandbox security checker CLI (offline & internet)
 ├── src/vtla_bench/benchmark/  # Public scoring rules, S1–S7 YAML specs, judge & evidence modules
 ├── tests/                     # Pytest suite for public scoring rules & golden fixtures
-├── docs/                      # Public Chinese specification, quickstart & agentic policy guide
+├── docs/                      # Public Chinese spec, quickstart, Agent API & agentic policy guides
 ├── LICENSE                    # Apache License 2.0
 └── NOTICE                     # Copyright & third-party attributions (OpenPI, msgpack-numpy, LeRobot, SmolVLM2)
 ```
@@ -96,30 +99,40 @@ pip install -e ".[test,protocol]"
 pytest
 ```
 
-### 2. Download & Verify the Official Dataset
+### 2. Download & Verify the Official Datasets (L20 46-DoF & O6 26-DoF, 350 Demos Each)
 ```bash
 pip install -U modelscope
-modelscope download --dataset luban-arena/vtla-bench-dataset --local_dir ./vtla_data
+
+# LinkerHand L20 Bimanual · 46-DoF (350 eps, 5×12×6 tactile)
+modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
 # Unzip S1–S7 archives into ./vtla_data/<task_slug>/, then verify:
-python3 scripts/verify_dataset.py --data-root ./vtla_data
+python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
+
+# LinkerHand O6 Bimanual · 26-DoF (o6-v0.1-beta, 350 eps, 21.87 GiB, 5×10×4 tactile)
+modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local_dir ./vtla_data_o6
+# Unzip o6/*.zip archives into ./vtla_data_o6/o6/<task_slug>/, then verify:
+python3 scripts/verify_dataset.py --data-root ./vtla_data_o6 --expected-dof 26
 ```
 
-### 3. Run & Verify the Starter Policy Container
+### 3. Run & Verify Starter Policy Containers (Offline or Online / Agent API)
 ```bash
+# Option A: Minimal local policy container (offline sandbox)
 docker build -t vtla-starter:v1 -f starter/Dockerfile starter/
 docker run --rm -d --name vtla-starter --network none --read-only --tmpfs /tmp \
   -p 8000:8000 vtla-starter:v1
-
 python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tactile
 docker rm -f vtla-starter
 
-# Optional: full static OCI label, non-root UID, 30GB limit & isolated --internal sandbox check
+# Option B: Zero-GPU external VLM / LLM / Agent HTTP(S) API adapter (Online / API mode, 120s step budget)
+docker build -t vtla-agent-api:v1 -f starter/agent_api/Dockerfile starter/agent_api/
+
+# Full static OCI label, non-root UID, 30GB limit & sandbox protocol check
 pip install -e ./tools/vtla-policy-check
 vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --gpus none
 ```
 
-### 4. Train & Submit an Official Baseline
-See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands and container submission to https://bench.luban.tech.
+### 4. Train & Submit an Official Baseline or Agent API Policy
+See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API`) to https://bench.luban.tech.
 
 ### 5. Paired Tactile Masking (`TRI`) & Perturbation Proxy
 Use `scripts/tactile_perturb_proxy.py` to interpose zero-masking (`--mode masked`), 7-channel `L1`/`L2` tactile degradations (`noise`, `gain`, `bias`, `failure`, `delay`, `dropout`, `deadband`), or OOD shifts transparently on any `evolabs.vtla.policy.v1` WebSocket policy server:
