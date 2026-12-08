@@ -28,6 +28,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
+from torchvision.io import decode_jpeg
 
 from lerobot.configs.policies import PreTrainedConfig
 from lerobot.configs.types import FeatureType, NormalizationMode, PolicyFeature
@@ -86,8 +87,10 @@ class VTLASmolVLADataset(Dataset):
         edge_pad_tactile: bool = False,
         epoch_samples: int = 16000,
         seed: int = 42,
+        jpeg_cache_dir: Path | None = None,
     ) -> None:
         self.data_root = data_root
+        self.jpeg_cache_dir = Path(jpeg_cache_dir) if jpeg_cache_dir is not None else None
         self.split = split
         self.chunk_size = chunk_size
         self.tactile_history = tactile_history
@@ -113,6 +116,7 @@ class VTLASmolVLADataset(Dataset):
 
         # Keep traj.npz in RAM (all 350 episodes' traj.npz total < 45 MB!)
         self.traj_cache: dict[str, dict[str, np.ndarray]] = {}
+        self.jpeg_offsets: dict[str, np.ndarray] = {}
         for ep in self.episodes:
             d = np.load(data_root / ep["rel_dir"] / "traj.npz")
             self.traj_cache[ep["rel_dir"]] = {
@@ -120,6 +124,10 @@ class VTLASmolVLADataset(Dataset):
                 "action": d["action"].astype(np.float32),
                 "tactile": canonicalize_tactile_grid(d["tactile"].astype(np.uint8)),
             }
+            if self.jpeg_cache_dir is not None:
+                off_p = self.jpeg_cache_dir / ep["rel_dir"] / "offsets.npy"
+                if off_p.is_file():
+                    self.jpeg_offsets[ep["rel_dir"]] = np.load(off_p)
         sample_traj = next(iter(self.traj_cache.values()))
         self.state_dim = int(sample_traj["state"].shape[-1])
         self.action_dim = int(sample_traj["action"].shape[-1])
@@ -189,10 +197,20 @@ class VTLASmolVLADataset(Dataset):
             "task": ep["prompt"],
             "task_id": ep["task_id"],
         }
-        for cam in CAMERAS:
-            rgb = decode_frame_rgb(ep_dir / f"{cam}.mp4", t)
-            img = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255.0
-            sample[f"observation.images.{cam}"] = img
+        if self.jpeg_cache_dir is not None and ep["rel_dir"] in self.jpeg_offsets:
+            offs = self.jpeg_offsets[ep["rel_dir"]]
+            with open(self.jpeg_cache_dir / ep["rel_dir"] / "frames.jpack", "rb") as jf:
+                for ci, cam in enumerate(CAMERAS):
+                    off, ln = int(offs[ci, t, 0]), int(offs[ci, t, 1])
+                    jf.seek(off)
+                    raw = jf.read(ln)
+                    buf = torch.frombuffer(bytearray(raw), dtype=torch.uint8)
+                    sample[f"observation.images.{cam}"] = decode_jpeg(buf).float().div_(255.0)
+        else:
+            for cam in CAMERAS:
+                rgb = decode_frame_rgb(ep_dir / f"{cam}.mp4", t)
+                img = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255.0
+                sample[f"observation.images.{cam}"] = img
         return sample
 
 
@@ -493,6 +511,7 @@ def main() -> None:
     ap.add_argument("--state-noise-std", type=float, default=0.0, help="Gaussian proprio noise std during training")
     ap.add_argument("--tactile-dropout", type=float, default=0.0, help="Per-sample tactile latent dropout prob during training")
     ap.add_argument("--contact-gated", action="store_true", help="Gate tactile latent to zero whenever tactile history has zero contact")
+    ap.add_argument("--jpeg-cache-dir", type=Path, default=None, help="Optional pre-extracted per-episode JPEG pack cache")
     args = ap.parse_args()
 
     random.seed(args.seed)
@@ -510,11 +529,13 @@ def main() -> None:
         edge_pad_tactile=edge_pad,
         epoch_samples=args.steps * args.batch_size * args.grad_accum + 1000,
         seed=args.seed,
+        jpeg_cache_dir=args.jpeg_cache_dir,
     )
     val_ds = VTLASmolVLADataset(
         args.data_root, split="val", chunk_size=args.chunk_size,
         tactile_history=args.tactile_history, tactile_stride=args.tactile_stride,
         edge_pad_tactile=edge_pad, seed=args.seed,
+        jpeg_cache_dir=args.jpeg_cache_dir,
     )
     print(
         f"[Dataset] tasks={train_ds.task_ids} train_eps={len(train_ds.episodes)} val_eps={len(val_ds.episodes)}",

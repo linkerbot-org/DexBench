@@ -22,6 +22,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
+from torchvision.io import decode_jpeg
 
 from lerobot.configs.types import FeatureType, NormalizationMode, PolicyFeature
 from lerobot.policies.act.configuration_act import ACTConfig
@@ -84,8 +85,10 @@ class VTLAACTDataset(Dataset):
         tasks: list[str] | None = None,
         stats_override: dict | None = None,
         recompute_stats: bool = False,
+        jpeg_cache_dir: Path | None = None,
     ) -> None:
         self.data_root = data_root
+        self.jpeg_cache_dir = Path(jpeg_cache_dir) if jpeg_cache_dir is not None else None
         self.split = split
         self.chunk_size = chunk_size
         self.tactile_history = tactile_history
@@ -108,6 +111,7 @@ class VTLAACTDataset(Dataset):
         self.task_ids = sorted(self.by_task.keys())
 
         self.traj_cache: dict[str, dict[str, np.ndarray]] = {}
+        self.jpeg_offsets: dict[str, np.ndarray] = {}
         for ep in self.episodes:
             d = np.load(data_root / ep["rel_dir"] / "traj.npz")
             self.traj_cache[ep["rel_dir"]] = {
@@ -115,6 +119,10 @@ class VTLAACTDataset(Dataset):
                 "action": d["action"].astype(np.float32),
                 "tactile": canonicalize_tactile_grid(d["tactile"].astype(np.uint8)),
             }
+            if self.jpeg_cache_dir is not None:
+                off_p = self.jpeg_cache_dir / ep["rel_dir"] / "offsets.npy"
+                if off_p.is_file():
+                    self.jpeg_offsets[ep["rel_dir"]] = np.load(off_p)
         sample_traj = next(iter(self.traj_cache.values()))
         self.state_dim = int(sample_traj["state"].shape[-1])
         self.action_dim = int(sample_traj["action"].shape[-1])
@@ -198,10 +206,20 @@ class VTLAACTDataset(Dataset):
             "action": torch.from_numpy(act_chunk),
             "action_is_pad": torch.from_numpy(act_is_pad),
         }
-        for cam in CAMERAS:
-            rgb = decode_frame_rgb(ep_dir / f"{cam}.mp4", t)
-            img = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255.0
-            sample[f"observation.images.{cam}"] = img
+        if self.jpeg_cache_dir is not None and ep["rel_dir"] in self.jpeg_offsets:
+            offs = self.jpeg_offsets[ep["rel_dir"]]
+            with open(self.jpeg_cache_dir / ep["rel_dir"] / "frames.jpack", "rb") as jf:
+                for ci, cam in enumerate(CAMERAS):
+                    off, ln = int(offs[ci, t, 0]), int(offs[ci, t, 1])
+                    jf.seek(off)
+                    raw = jf.read(ln)
+                    buf = torch.frombuffer(bytearray(raw), dtype=torch.uint8)
+                    sample[f"observation.images.{cam}"] = decode_jpeg(buf).float().div_(255.0)
+        else:
+            for cam in CAMERAS:
+                rgb = decode_frame_rgb(ep_dir / f"{cam}.mp4", t)
+                img = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255.0
+                sample[f"observation.images.{cam}"] = img
         return sample
 
 
@@ -461,6 +479,7 @@ def main() -> None:
     ap.add_argument("--save-every", type=int, default=5000)
     ap.add_argument("--tasks", type=str, default="", help="Comma-separated task subset, e.g. S7 or S3 (empty = all)")
     ap.add_argument("--recompute-stats", action="store_true", help="Recompute per-subset state/action normalization stats")
+    ap.add_argument("--jpeg-cache-dir", type=Path, default=None, help="Optional pre-extracted per-episode JPEG pack cache")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -483,6 +502,7 @@ def main() -> None:
         seed=args.seed,
         tasks=task_list,
         recompute_stats=recompute,
+        jpeg_cache_dir=args.jpeg_cache_dir,
     )
     val_ds = VTLAACTDataset(
         args.data_root, split="val", chunk_size=args.chunk_size,
@@ -492,6 +512,7 @@ def main() -> None:
         seed=args.seed,
         tasks=task_list,
         stats_override=train_ds.stats,
+        jpeg_cache_dir=args.jpeg_cache_dir,
     )
     print(f"[ACTTouch] tasks={train_ds.task_ids} | train_eps={len(train_ds.episodes)} | val_eps={len(val_ds.episodes)} | recompute_stats={recompute}", flush=True)
     train_loader = DataLoader(
@@ -607,7 +628,7 @@ def main() -> None:
         if step % args.save_every == 0 or step == args.steps:
             save_checkpoint(args.out_dir / "last.pt", model, step, best_val if best_val < 1e9 else None, train_ds.stats, args)
 
-    print(f"[ACTTouch] Training complete! Best val_loss={best_val:.4f} -> {args.out_dir / "best.pt"}", flush=True)
+    print(f"[ACTTouch] Training complete! Best val_loss={best_val:.4f} -> {args.out_dir / 'best.pt'}", flush=True)
 
 
 if __name__ == "__main__":

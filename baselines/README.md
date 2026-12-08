@@ -13,24 +13,27 @@ This directory contains the full training and Luban Arena inference server code 
 
 ---
 
-## 1. Download & Verify the Official Dataset (L20 46-DoF & O6 26-DoF Cohorts, 350 Episodes Each)
+## 1. Download & Verify the Official Dataset (L20 46-DoF & O6 26-DoF Cohorts, 350 + 350 = 700 Episodes)
 
-The ModelScope dataset repository `luban-arena/vtla-bench-dataset` provides two 350-episode (`S1–S7`, 50 demos/task) cohorts:
+The ModelScope dataset repository `luban-arena/vtla-bench-dataset` (`v0.3-beta`, featuring the S7 P2 real-physics 90-bristle blind mystery-box curtain and subtask `stages.json` annotations) provides two 350-episode (`S1–S7`, 50 demos/task) cohorts:
 
 ```bash
 pip install -U modelscope
 
-# Cohort A: LinkerHand L20 Bimanual · 46-DoF (5×12×6 tactile, 720 bilateral taxels)
+# Cohort A: LinkerHand L20 Bimanual · 46-DoF (v0.3-beta, 29.95 GiB, 5×12×6 tactile, 720 bilateral taxels)
 modelscope download --dataset luban-arena/vtla-bench-dataset \
   --exclude "o6/*" --local_dir ./vtla_data
 # Unzip S1–S7 archives under ./vtla_data/, then verify layout:
 python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
 
-# Cohort B: LinkerHand O6 Bimanual · 26-DoF (o6-v0.1-beta, 21.87 GiB, 5×10×4 tactile)
+# Cohort B: LinkerHand O6 Bimanual · 26-DoF (o6-v0.2-beta, 21.96 GiB, 5×10×4 tactile, 400 bilateral taxels)
 modelscope download --dataset luban-arena/vtla-bench-dataset \
   --include "o6/*" --local_dir ./vtla_data_o6
 # Unzip o6/*.zip archives under ./vtla_data_o6/o6/, then verify layout:
 python3 scripts/verify_dataset.py --data-root ./vtla_data_o6 --expected-dof 26
+
+# Optional: pre-extract JPEG frame packs (frames.jpack + offsets.npy) for fast DataLoader throughput
+python3 scripts/build_jpeg_cache.py --data-root ./vtla_data --cache-dir ./vtla_data/.jpeg_cache --workers 8
 ```
 
 ---
@@ -107,7 +110,7 @@ python3 baselines/smolvla/train_smolvla_touch.py \
   --state-noise-std 0.015
 ```
 
-*(Single-task specialist ablations are also supported in ACT & SmolVLA via `--tasks S7 --recompute-stats`.)*
+*(Single-task specialist ablations are also supported in ACT & SmolVLA via `--tasks S7 --recompute-stats`, and pre-extracted JPEG packs from `scripts/build_jpeg_cache.py` can be enabled via `--jpeg-cache-dir ./vtla_data/.jpeg_cache`.)*
 
 ---
 

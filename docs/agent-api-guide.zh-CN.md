@@ -2,7 +2,7 @@
 
 本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
 
-> **适用平台**：`https://bench.luban.tech`（当前活跃主赛道：`l20-bimanual-v1-hidden@2026-11`，主合同 `ar508_l20_bimanual.v1` 46-DoF，同时兼容紧凑型 `ar508_o6_bimanual.v1` 26-DoF 扩展合同，S1–S7 七场景共 35 集隐藏评测）  
+> **适用平台**：`https://bench.luban.tech`（当前活跃主赛道：`l20-bimanual-v1.1-hidden@2026-12`，主合同 `ar508_l20_bimanual.v1` 46-DoF，同时兼容紧凑型 `ar508_o6_bimanual.v1` 26-DoF 扩展合同，S1–S7 七场景共 35 集隐藏评测）  
 > **适用对象**：通过外部 **LLM / VLM / Embodied Agent HTTP(S) API** 进行推理决策的参赛模型或具身智能体系统。配套可直接构建的轻量零 GPU 适配器模板见 [`starter/agent_api/`](../starter/agent_api/)。
 
 ---
@@ -165,7 +165,7 @@ docker inspect --format '{{index .RepoDigests 0}}' "${REGISTRY}/${PROJECT}/${REP
 2. 在 **Queue Sandbox Evaluation** 表单填写：
    - **Repository**：仅填项目内仓库名（例如 `my-agent-api`，不带域名、项目前缀或 tag）
    - **Image Digest**：粘贴上一步得到的 `sha256:<64位小写十六进制>`
-   - **Evaluation Suite**：选择当前活跃赛道（如 `l20-bimanual-v1-hidden@2026-11`）
+   - **Evaluation Suite**：选择当前活跃赛道（如 `l20-bimanual-v1.1-hidden@2026-12`）
 3. 提交后系统自动完成静态预检并调度至隔离评测沙箱运行 35 集 S1–S7 测试；评测完成后成绩自动进入排行榜并显示 **`Online / API`** 徽标。
 
 ---

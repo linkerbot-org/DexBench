@@ -30,7 +30,7 @@ Every submission is blindly evaluated across **35 hidden episodes** (5 randomize
 | **S4** | `s4_bimanual_screw` | Bimanual bottle-cap unscrewing with coordinated torque | Bilateral shear & wrist-finger coordination |
 | **S5** | `s5_tactile_handover` | Mid-air bimanual baton handover triggered by contact | Load-transfer tactile timing |
 | **S6** | `s6_vbd_cup_stack` | Nesting deformable thin-shell paper cups (Newton VBD) | Delicate grasp force without crushing |
-| **S7** | `s7_vbd_blind_ball_grasp` | Blind grasping a soft therapy ball from an opaque bin (VBD) | Blind tactile search & compliance |
+| **S7** | `s7_vbd_blind_ball_grasp` | Blind grasping a soft therapy ball through a 3-layer real-physics bristle mystery-box curtain (Newton 1.5.1 VBD, `<=0.05%` pre-lift ball RGB visibility) | True blind tactile search & compliance |
 
 ### Scoring Rule (`seven-scene-0.3.1`)
 Each episode is scored on `[0, 100]`:
@@ -41,9 +41,21 @@ Each episode is scored on `[0, 100]`:
 
 ---
 
-## Official Baselines (Live Blind Evaluation on `l20-bimanual-v1-hidden@2026-11`)
+## Official Baselines (Live Blind Evaluation at `bench.luban.tech`)
 
 All official baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with matched architectures and regularization for Vision vs. Vision+Touch ablations. Live scores are tracked at https://bench.luban.tech.
+
+### Active Suite: `l20-bimanual-v1.1-hidden@2026-12` (True Blind-Grasp S7 P2 Physics Curtain)
+
+`v1.1` upgrades `S7` from an open-top bin to a **90-bristle dynamic spring-hinge silicone mystery-box curtain** (`Newton 1.5.1 SolverVBD`, audited `<= 0.05%` pre-lift ball RGB visibility across all 3 cameras while keeping `judge_hash = 9b843cc44fdd0726` unchanged):
+
+| Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| *Scripted Oracle Ref* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
+| **ACT-Touch** | Vision + Proprio + Tactile | **13.698** | **4.05** | **1.20** | **0.45** | 1.80 | **61.76** | **1.50** | **25.13** |
+| **SmolVLA-Touch** | Vision + Proprio + Tactile | **2.282** | 0.00 | **1.20** | 0.00 | **2.02** | 0.45 | **1.50** | 10.80 |
+
+### Archived `v1.0` Suite: `l20-bimanual-v1-hidden@2026-11` (`3×2` Matrix + `π0.5`)
 
 | Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -57,7 +69,7 @@ All official baselines are trained strictly offline on the public 350-episode da
 | **DiffPol-Vision** | Vision + Proprio | **0.836** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | **2.25** | **3.60** |
 
 > **Key Takeaways & Arena Telemetry**:
-> - Tactile sensing improves performance on contact-critical manipulation across all three architectures: `ACT-Touch` outperforms `ACT-Vision` on **5 of 7 tasks** — including **S1 Slip Arrest** (`3.08` vs. `0.00`), **S5 Tactile Handover** (`25.31` vs. `4.65`, **+444%**), and **S6 Deformable Cup Stack** (`6.15` vs. `3.45`, **+78%**) — while `SmolVLA-Touch` (`1.575` vs. `1.543`) and `DiffPol-Touch` (`0.857` vs. `0.836`, unlocking blind insertion progress on `S3`) both surpass their vision-only counterparts overall, leaving ~85 points of headroom toward the privileged oracle (`95.3`).
+> - Once visual ball localization shortcuts in `S7` are physically occluded by the `v1.1` P2 spring-bristle mystery-box curtain (`l20-bimanual-v1.1-hidden@2026-12`), **`ACT-Touch` reaches `J = 13.698`** (`S5: 61.76`, `S7: 25.13`) and **`SmolVLA-Touch` improves to `J = 2.282`** (`S7: 10.80`). Across `v1.0`, tactile sensing likewise improves performance on **5 of 7 tasks** for `ACT-Touch` (`S1`, `S2`, `S4`, `S5 +444%`, `S6 +78%`) and boosts overall `J` for both `SmolVLA-Touch` and `DiffPol-Touch`.
 > - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), and network mode (`Offline` vs. `Online / API`).
 
 ---
@@ -78,8 +90,10 @@ All official baselines are trained strictly offline on the public 350-episode da
 │   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
 │   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
 │   └── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
-├── scripts/                   # Dataset verification & tactile perturbation WebSocket proxy
+├── scripts/                   # Dataset verification, stage segmentation, JPEG cache & tactile proxy
 │   ├── verify_dataset.py
+│   ├── generate_stages_json.py
+│   ├── build_jpeg_cache.py
 │   └── tactile_perturb_proxy.py
 ├── tools/vtla-policy-check/   # Static OCI + Docker sandbox security checker CLI (offline & internet)
 ├── src/vtla_bench/benchmark/  # Public scoring rules, S1–S7 YAML specs, judge & evidence modules
@@ -99,16 +113,17 @@ pip install -e ".[test,protocol]"
 pytest
 ```
 
-### 2. Download & Verify the Official Datasets (L20 46-DoF & O6 26-DoF, 350 Demos Each)
+### 2. Download & Verify the Official Datasets (`v0.3-beta`, L20 46-DoF & O6 26-DoF, 700 Demos Total)
 ```bash
 pip install -U modelscope
 
-# LinkerHand L20 Bimanual · 46-DoF (350 eps, 5×12×6 tactile)
+# LinkerHand L20 Bimanual · 46-DoF (v0.3-beta, 350 eps, 29.95 GiB, 5×12×6 tactile)
 modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
-# Unzip S1–S7 archives into ./vtla_data/<task_slug>/, then verify:
+# Unzip S1–S7 archives into ./vtla_data/<task_slug>/, then verify & optionally emit per-episode stages.json:
 python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
+python3 scripts/generate_stages_json.py ./vtla_data
 
-# LinkerHand O6 Bimanual · 26-DoF (o6-v0.1-beta, 350 eps, 21.87 GiB, 5×10×4 tactile)
+# LinkerHand O6 Bimanual · 26-DoF (o6-v0.2-beta, 350 eps, 21.96 GiB, 5×10×4 tactile)
 modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local_dir ./vtla_data_o6
 # Unzip o6/*.zip archives into ./vtla_data_o6/o6/<task_slug>/, then verify:
 python3 scripts/verify_dataset.py --data-root ./vtla_data_o6 --expected-dof 26

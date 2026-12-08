@@ -7,7 +7,7 @@
 
 本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
 
-> **状态说明**：本文档定义 Luban Arena 主赛道（**ROKAE AR5-08 + LinkerHand L20 双手 46-DoF × S1–S7 七场景**，`l20-bimanual-v1-hidden@2026-11`）的参赛容器接口、安全沙箱边界、故障归因、物理安全阈值、计分规则与隐藏集防泄露机制。实时榜单与提交入口见 [https://bench.luban.tech](https://bench.luban.tech)。
+> **状态说明**：本文档定义 Luban Arena 主赛道（**ROKAE AR5-08 + LinkerHand L20 双手 46-DoF × S1–S7 七场景**，当前活跃套件 `l20-bimanual-v1.1-hidden@2026-12`，兼容历史归档套件 `l20-bimanual-v1-hidden@2026-11`）的参赛容器接口、安全沙箱边界、故障归因、物理安全阈值、计分规则与隐藏集防泄露机制。实时榜单与提交入口见 [https://bench.luban.tech](https://bench.luban.tech)。
 
 ## 1. 交付物与容器安全沙箱要求
 
@@ -76,7 +76,7 @@
 
 ## 5. 主赛道七场景套件（`S1–S7`）
 
-当前主赛道套件 `l20-bimanual-v1-hidden@2026-11` 共 **35 集隐藏测试**（7 个任务 × 每任务 5 个独立隐藏种子）：
+当前主赛道套件 `l20-bimanual-v1.1-hidden@2026-12` 共 **35 集隐藏测试**（7 个任务 × 每任务 5 个独立隐藏种子）：
 
 | 代码 | 任务 ID | 物理引擎 | 核心挑战与反捷径约束（详见 `manipulation_v1.yaml`） |
 | --- | --- | --- | --- |
@@ -86,7 +86,7 @@
 | **S4** | `s4_bimanual_screw` | MJWarp 2000Hz | 左手稳持瓶身、右手协同旋拧瓶盖至脱离并保持不掉落。 |
 | **S5** | `s5_tactile_handover` | MJWarp 2000Hz | 双手空中交接短棒：接收手未建立稳固接触前递送手不得提前松开。 |
 | **S6** | `s6_vbd_cup_stack` | Newton VBD 200Hz | 双薄壳柔性纸杯轻柔抓取、对准、套叠与释放，严禁捏瘪杯壁（启用 `vbd_soft_contact=True` 闭环软接触触觉反馈，与公开训练集一致）。 |
-| **S7** | `s7_vbd_blind_ball_grasp` | Newton VBD 200Hz | 伸入深遮挡料箱盲探抓取高顺应性软球并转移放稳，严禁过度挤压形变（启用 `vbd_soft_contact=True` 闭环软接触触觉反馈）。 |
+| **S7** | `s7_vbd_blind_ball_grasp` | Newton 1.5.1 VBD 200Hz | 穿过三层 90 根真实物理弹簧硅胶刷毛盲盒帘幕（抓起前全视角球体可见像素占比 `<= 0.05%`）盲探抓取高顺应性软球并转移放稳，严禁碰前闭合或过度挤压形变（`vbd_soft_contact=True`）。 |
 
 全部任务的精确参数、阶段定义与指标说明见源码真源 [`src/vtla_bench/benchmark/config/scene_suites/manipulation_v1.yaml`](../src/vtla_bench/benchmark/config/scene_suites/manipulation_v1.yaml)。
 
@@ -130,7 +130,7 @@ score = 60 × S + 30 × P + 10 × S × Q
 每条提交的唯一密码学身份 `submission_identity` 由规范化 JSON 四元组计算 SHA-256 得到：
 1. `image_digest`（`sha256:<64位小写hex>`）
 2. `contract_version`（`ar508_l20_bimanual.v1`）
-3. `suite_version`（`l20-bimanual-v1-hidden@2026-11`）
+3. `suite_version`（如 `l20-bimanual-v1.1-hidden@2026-12`）
 4. `judge_hash`（`9b843cc44fdd0726`）
 
 同一参赛者多次上榜时，主榜单默认展示该账号的最高分记录（`account_best`），展开行可查看完整 7 场景分项诊断。

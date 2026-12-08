@@ -31,6 +31,8 @@ jobs:
             baselines/smolvla/train_smolvla_touch.py \
             baselines/smolvla/smolvla_policy_server.py \
             scripts/verify_dataset.py \
+            scripts/generate_stages_json.py \
+            scripts/build_jpeg_cache.py \
             scripts/tactile_perturb_proxy.py
       - name: Run benchmark unit tests
         run: pytest
