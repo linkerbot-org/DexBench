@@ -8,7 +8,7 @@ This directory contains the full training and Luban Arena inference server code 
 | **ACT-Vision** | ResNet18 + CVAE Action Chunking | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
 | **DiffPol-Touch** | 3× ResNet18 SpatialSoftmax + Tactile Encoder (32-dim) + 1D Conditional U-Net (DDIM) | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `token` (zero-anchored FiLM `environment_state` conditioning) |
 | **DiffPol-Vision** | 3× ResNet18 SpatialSoftmax + 1D Conditional U-Net (DDIM) | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
-| **SmolVLA-Touch** | SmolVLM2-500M + Tactile Encoder + Flow Matching | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `concat` (contact-gated) or `token` (zero-anchored VLM prefix token) |
+| **SmolVLA-Touch** | SmolVLM2-500M + Tactile Encoder + Flow Matching Action Expert | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `deep_expert` (33-site 16-layer Action-Expert adaLN FiLM), `expert`, `token`, or `concat` |
 | **SmolVLA-Vision** | SmolVLM2-500M + Flow Matching | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
 
 ---
@@ -40,8 +40,8 @@ python3 scripts/build_jpeg_cache.py --data-root ./vtla_data --cache-dir ./vtla_d
 
 ## 2. Train Fair Public-350 Baselines
 
-### Option A: Zero-Anchored Independent Tactile Conditioning (`v4-token`, Recommended)
-`TactileTokenEncoder` encodes bilateral `5×12×6` strided tactile history (`H=4, stride=10`) with zero-anchoring (`tanh(z - z0)` so zero contact maps strictly to the zero vector) and feeds it as an independent Transformer/VLM prefix token (`ACT`, `SmolVLA`) or FiLM conditioning vector (`Diffusion Policy`) without perturbing proprioceptive state weights during free-space reaching:
+### Option A: Zero-Anchored Independent Tactile Conditioning (`deep_expert` / `token`, Recommended)
+Zero-anchored tactile encoders (`TactileTokenEncoder` & `DeepTactileEncoder`) encode bilateral `5×12×6` strided tactile history (`H=4, stride=10`) with zero-anchoring (`tanh(z - z0) * has_contact` so zero contact maps strictly to the zero vector), feeding tactile conditioning as an independent Transformer token (`ACT`), U-Net FiLM state (`Diffusion Policy`), or 33-site 16-layer Action-Expert adaLN FiLM (`SmolVLA --tactile-fusion deep_expert`, bypassing frozen VLM prefix layers directly into the Flow-Matching Action Expert) without perturbing free-space reaching:
 
 ```bash
 # ACT-Touch (v4 zero-anchored tactile token + strided history H=4x10 + finger/token dropout)
@@ -61,15 +61,16 @@ python3 baselines/diffusion/train_diffusion_policy.py \
   --steps 25000 --batch-size 32 --horizon 48 \
   --lr 1e-4 --lr-backbone 2e-5 --ema-decay 0.995
 
-# SmolVLA-Touch (v4 zero-anchored VLM tactile prefix token)
+# SmolVLA-Touch (33-site 16-layer Action-Expert adaLN FiLM + DeepTactileEncoder; also supports token/expert)
 python3 baselines/smolvla/train_smolvla_touch.py \
   --data-root ./vtla_data \
   --pretrained-dir ./pretrained/smolvla_base \
   --out-dir ./checkpoints/smolvla_touch_pub350 \
-  --steps 30000 --batch-size 16 --grad-accum 3 --workers 4 \
-  --lr 1e-4 --min-lr 1e-5 --warmup-steps 500 \
+  --steps 30000 --batch-size 16 --grad-accum 3 --workers 6 \
+  --lr 1e-4 --min-lr 1e-5 --warmup-steps 500 --tactile-lr-mult 3.0 \
   --state-noise-std 0.015 \
-  --tactile-fusion token --tactile-history 4 --tactile-stride 10 --tactile-scale-jitter 0.15
+  --tactile-fusion deep_expert --tactile-history 4 --tactile-stride 10 \
+  --tactile-dropout 0.10 --tactile-scale-jitter 0.15
 ```
 
 ### Option B: Contact-Gated State Concatenation (`v3-pub350`) & Matched Vision Ablations

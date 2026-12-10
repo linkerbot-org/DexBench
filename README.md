@@ -52,8 +52,12 @@ All official baselines are trained strictly offline on the public 350-episode da
 | Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | *Scripted Oracle Ref* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
-| **ACT-Touch** | Vision + Proprio + Tactile | **13.698** | **4.05** | **1.20** | **0.45** | 1.80 | **61.76** | **1.50** | **25.13** |
-| **SmolVLA-Touch** | Vision + Proprio + Tactile | **2.282** | 0.00 | **1.20** | 0.00 | **2.02** | 0.45 | **1.50** | 10.80 |
+| **ACT-Touch** | Vision + Proprio + Tactile | **13.698** | **4.05** | 1.20 | 0.45 | **1.80** | **61.76** | 1.50 | 25.13 |
+| **SmolVLA-Vision** | Vision + Proprio | **6.924** | 0.00 | **2.70** | 0.00 | 0.23 | 0.00 | **3.67** | **41.87** |
+| **ACT-Vision** | Vision + Proprio | **5.721** | 0.90 | 2.10 | **1.35** | **1.80** | 1.35 | 3.45 | 29.10 |
+| **SmolVLA-Touch** | Vision + Proprio + Tactile | **2.282** | 0.00 | 1.20 | 0.00 | **2.02** | 0.45 | 1.50 | 10.80 |
+| **DiffPol-Touch** | Vision + Proprio + Tactile | **0.804** | 0.00 | 0.00 | 0.00 | **0.90** | 0.00 | **2.02** | **2.70** |
+| **DiffPol-Vision** | Vision + Proprio | **0.611** | 0.00 | 0.00 | 0.00 | 0.45 | 0.00 | 1.43 | 2.40 |
 
 ### Archived `v1.0` Suite: `l20-bimanual-v1-hidden@2026-11` (`3×2` Matrix + `π0.5`)
 
@@ -69,7 +73,7 @@ All official baselines are trained strictly offline on the public 350-episode da
 | **DiffPol-Vision** | Vision + Proprio | **0.836** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | **2.25** | **3.60** |
 
 > **Key Takeaways & Arena Telemetry**:
-> - Once visual ball localization shortcuts in `S7` are physically occluded by the `v1.1` P2 spring-bristle mystery-box curtain (`l20-bimanual-v1.1-hidden@2026-12`), **`ACT-Touch` reaches `J = 13.698`** (`S5: 61.76`, `S7: 25.13`) and **`SmolVLA-Touch` improves to `J = 2.282`** (`S7: 10.80`). Across `v1.0`, tactile sensing likewise improves performance on **5 of 7 tasks** for `ACT-Touch` (`S1`, `S2`, `S4`, `S5 +444%`, `S6 +78%`) and boosts overall `J` for both `SmolVLA-Touch` and `DiffPol-Touch`.
+> - Once visual ball localization shortcuts in `S7` are physically occluded by the `v1.1` P2 spring-bristle mystery-box curtain (`l20-bimanual-v1.1-hidden@2026-12`), **`ACT-Touch` (`13.698`) outperforms `ACT-Vision` (`5.721`) by +139% overall** (driven by `S5: 61.76 vs. 1.35` and `S1: 4.05 vs. 0.90`, while `ACT-Vision` on `S7` drops from `60.07` to `29.10`), and **`DiffPol-Touch` (`0.804`) exceeds `DiffPol-Vision` (`0.611`) by +32%** across `S4`, `S6`, and `S7`.
 > - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), and network mode (`Offline` vs. `Online / API`).
 
 ---

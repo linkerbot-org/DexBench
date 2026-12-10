@@ -69,6 +69,7 @@ ARENA_TO_TRAIN_CAM = {
 STATE_DIM = 46
 ACTION_DIM = 46
 TACTILE_LATENT = 32
+DEEP_TACTILE_LATENT = 128
 COMBINED_STATE_DIM = STATE_DIM + TACTILE_LATENT  # 78
 TACTILE_NORM_SCALE = 32.0  # Matches train_smolvla_touch.py (raw uint8 counts ~0..25)
 
@@ -181,7 +182,8 @@ class TactileTokenEncoder(nn.Module):
     def forward(self, tactile: torch.Tensor, valid: torch.Tensor | None = None) -> torch.Tensor:
         z = self._encode_raw(tactile)
         z0 = self._encode_raw(torch.zeros_like(tactile[:1]))
-        return torch.tanh(z - z0)
+        has_contact = (tactile.amax(dim=(1, 2, 3, 4, 5)) > 0).to(dtype=z.dtype).unsqueeze(-1)
+        return torch.tanh(z - z0) * has_contact
 
 
 class StateAndTactileTokenProj(nn.Module):
@@ -200,6 +202,97 @@ class StateAndTactileTokenProj(nn.Module):
         assert self._cur_tac is not None
         t_tok = self.tac_proj(self._cur_tac).unsqueeze(1)
         return torch.cat([s_tok, t_tok], dim=1)
+
+
+class ActionTimeAndTactileProj(nn.Module):
+    """Zero-anchored FiLM + residual tactile conditioning directly on Action Expert tokens."""
+
+    def __init__(self, base_out: nn.Linear, tac_dim: int = TACTILE_LATENT) -> None:
+        super().__init__()
+        self.base_out = base_out
+        hidden = base_out.out_features
+        self.tac_shift = nn.Linear(tac_dim, hidden, bias=False)
+        self.tac_scale = nn.Linear(tac_dim, hidden, bias=False)
+        self._cur_tac: torch.Tensor | None = None
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.base_out(x)
+        assert self._cur_tac is not None
+        z = self._cur_tac.to(dtype=self.tac_shift.weight.dtype)
+        shift = self.tac_shift(z).to(dtype=h.dtype).unsqueeze(1)
+        scale = torch.tanh(self.tac_scale(z)).to(dtype=h.dtype).unsqueeze(1)
+        return h * (1.0 + scale) + shift
+
+
+class DeepTactileEncoder(nn.Module):
+    """High-sensitivity zero-anchored spatial-temporal tactile encoder for 16-layer Action Expert adaLN."""
+
+    def __init__(self, history: int = 4, latent_dim: int = DEEP_TACTILE_LATENT) -> None:
+        super().__init__()
+        self.history = int(history)
+        self.spatial = nn.Sequential(
+            nn.Conv2d(10, 32, kernel_size=3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(32, 48, kernel_size=3, stride=2, padding=1),
+            nn.SiLU(),
+            nn.AdaptiveAvgPool2d((2, 2)),
+            nn.Flatten(),
+            nn.Linear(192, 64),
+            nn.SiLU(),
+        )
+        in_dim = self.history * 94 + max(0, self.history - 1) * 20
+        self.temporal = nn.Sequential(
+            nn.Linear(in_dim, 256),
+            nn.LayerNorm(256),
+            nn.SiLU(),
+            nn.Linear(256, 256),
+            nn.SiLU(),
+            nn.Linear(256, latent_dim),
+        )
+
+    def _encode_raw(self, tactile: torch.Tensor) -> torch.Tensor:
+        B, H = tactile.shape[:2]
+        x_lin = tactile.reshape(B, H, 10, 12, 6).clamp_min(0.0)
+        x_log = torch.log1p(8.0 * x_lin)
+        conv_feat = self.spatial(x_log.reshape(B * H, 10, 12, 6)).reshape(B, H, 64)
+        ch_mean = x_log.mean(dim=(3, 4))
+        ch_max = x_log.amax(dim=(3, 4))
+        ch_area = (x_lin > 0.005).to(dtype=x_log.dtype).mean(dim=(3, 4))
+        step_feat = torch.cat([conv_feat, ch_mean, ch_max, ch_area], dim=-1).reshape(B, H * 94)
+        if H > 1:
+            d_mean = (ch_mean[:, 1:] - ch_mean[:, :-1]).reshape(B, (H - 1) * 10)
+            d_max = (ch_max[:, 1:] - ch_max[:, :-1]).reshape(B, (H - 1) * 10)
+            feat = torch.cat([step_feat, d_mean, d_max], dim=-1)
+        else:
+            feat = step_feat
+        return self.temporal(feat)
+
+    def forward(self, tactile: torch.Tensor, valid: torch.Tensor | None = None) -> torch.Tensor:
+        z = self._encode_raw(tactile)
+        z0 = self._encode_raw(torch.zeros_like(tactile[:1]))
+        has_contact = (tactile.amax(dim=(1, 2, 3, 4, 5)) > 0).to(dtype=z.dtype).unsqueeze(-1)
+        return torch.tanh(z - z0) * has_contact
+
+
+class TactileModulatedRMSNorm(nn.Module):
+    """Wraps a LlamaRMSNorm in SmolVLA's Action Expert with zero-anchored adaLN FiLM."""
+
+    def __init__(self, base_norm: nn.Module, tac_dim: int = DEEP_TACTILE_LATENT, hidden_size: int = 720) -> None:
+        super().__init__()
+        self.base_norm = base_norm
+        self.tac_proj = nn.Linear(tac_dim, 2 * hidden_size, bias=False)
+        self._cur_tac: torch.Tensor | None = None
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.base_norm(x)
+        z = self._cur_tac
+        if z is None:
+            return h
+        ss = self.tac_proj(z.to(dtype=self.tac_proj.weight.dtype)).to(dtype=h.dtype)
+        scale, shift = ss.chunk(2, dim=-1)
+        scale = torch.tanh(scale).unsqueeze(1)
+        shift = shift.unsqueeze(1)
+        return (h * (1.0 + scale) + shift).to(dtype=h.dtype)
 
 
 def _canonicalize_side_tactile(arr: np.ndarray) -> np.ndarray:
@@ -236,7 +329,14 @@ class SmolVLAArenaModel(nn.Module):
         vlm_model_name = str(ckpt_args.get("vlm_model_name", "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"))
 
         use_token_fusion = self.use_tactile and self.tactile_fusion == "token"
-        state_dim = (self.state_dim_raw + TACTILE_LATENT) if (self.use_tactile and not use_token_fusion) else self.state_dim_raw
+        use_expert_fusion = self.use_tactile and self.tactile_fusion == "expert"
+        use_deep_expert_fusion = self.use_tactile and self.tactile_fusion == "deep_expert"
+        no_concat_state = use_token_fusion or use_expert_fusion or use_deep_expert_fusion
+        state_dim = (
+            (self.state_dim_raw + TACTILE_LATENT)
+            if (self.use_tactile and not no_concat_state)
+            else self.state_dim_raw
+        )
         cfg = PreTrainedConfig.from_pretrained(str(pretrained_dir))
         cfg.input_features = {
             "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(state_dim,)),
@@ -268,8 +368,33 @@ class SmolVLAArenaModel(nn.Module):
         loadable = {k: v for k, v in base_sd.items() if k in cur_sd and cur_sd[k].shape == v.shape}
         self.policy.load_state_dict(loadable, strict=False)
 
+        self._tac_norms: list[TactileModulatedRMSNorm] = []
         if not self.use_tactile:
             self.tactile_encoder = None
+        elif use_deep_expert_fusion:
+            exp = self.policy.model.vlm_with_expert.lm_expert
+            hidden = int(exp.config.hidden_size)
+            for layer in exp.layers:
+                layer.input_layernorm = TactileModulatedRMSNorm(
+                    layer.input_layernorm, tac_dim=DEEP_TACTILE_LATENT, hidden_size=hidden
+                )
+                layer.post_attention_layernorm = TactileModulatedRMSNorm(
+                    layer.post_attention_layernorm, tac_dim=DEEP_TACTILE_LATENT, hidden_size=hidden
+                )
+                self._tac_norms.append(layer.input_layernorm)
+                self._tac_norms.append(layer.post_attention_layernorm)
+            exp.norm = TactileModulatedRMSNorm(
+                exp.norm, tac_dim=DEEP_TACTILE_LATENT, hidden_size=hidden
+            )
+            self._tac_norms.append(exp.norm)
+            self.tactile_encoder = DeepTactileEncoder(
+                history=self.tactile_history, latent_dim=DEEP_TACTILE_LATENT
+            )
+        elif use_expert_fusion:
+            self.policy.model.action_time_mlp_out = ActionTimeAndTactileProj(
+                self.policy.model.action_time_mlp_out, tac_dim=TACTILE_LATENT
+            )
+            self.tactile_encoder = TactileTokenEncoder(history=self.tactile_history, latent_dim=TACTILE_LATENT)
         elif use_token_fusion:
             self.policy.model.state_proj = StateAndTactileTokenProj(
                 self.policy.model.state_proj, tac_dim=TACTILE_LATENT
@@ -344,14 +469,20 @@ class SmolVLAArenaModel(nn.Module):
             H = self.tactile_history
             cur = list(tac_ring)
             n = len(cur)
-            if self.tactile_fusion == "token":
+            if self.tactile_fusion in ("token", "expert", "deep_expert"):
                 tac_win = np.empty((H, 2, 5, 12, 6), dtype=np.float32)
                 if n < H:
                     tac_win[: H - n] = cur[0]
                 tac_win[H - n :] = np.stack(cur, axis=0)
                 tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
                 tac_latent = self.tactile_encoder(tac_t)
-                self.policy.model.state_proj._cur_tac = tac_latent
+                if self.tactile_fusion == "deep_expert":
+                    for mod in self._tac_norms:
+                        mod._cur_tac = tac_latent
+                elif self.tactile_fusion == "expert":
+                    self.policy.model.action_time_mlp_out._cur_tac = tac_latent
+                else:
+                    self.policy.model.state_proj._cur_tac = tac_latent
                 combined_state = state_t
             else:
                 tac_win = np.zeros((H, 2, 5, 12, 6), dtype=np.float32)
