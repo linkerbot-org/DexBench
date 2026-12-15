@@ -49,17 +49,17 @@ relay 和策略共享独立 network namespace，实测两者 netns inode 相同�
 
 ## 运行
 
-先按 E3 README 构建 `vtla-base-lerobot:random-cpu`。从 `tools/vtla-policy-check` 目录、在已安装 checker 依赖的 Python 环境执行：
+先使用 [`../reference/Dockerfile`](../reference/Dockerfile) 构建本地 CPU 参考镜像（如 `vtla-reference-policy:o6-r2`）。从 `tools/vtla-policy-check` 目录、在已安装 checker 依赖的 Python 环境执行：
 
 ```bash
 PYTHONPATH=src python -m sandbox.cli \
   --digest-mode local-config-id \
-  --image vtla-base-lerobot:random-cpu \
+  --image vtla-reference-policy:o6-r2 \
   --manifest sandbox/manifest.local.example.json \
   --contract ar508_o6_right.v1 \
   --steps 50 \
   --negative \
-  --output ../../.scratch/e2-sandbox/run-$(date +%s)
+  --output /tmp/vtla-sandbox-run-$(date +%s)
 ```
 
 输出目录必须不存在。正式 registry 路径省略 `--digest-mode` 即可（默认就是 registry），但 `--image` 和 manifest 必须使用真实的同一 `repo@manifest-digest`。`--negative` 增加 DNS、网关 ICMP、宿主 22、其他容器、外网 HTTPS、UDP 53 和 rootfs 写反例；同时验证宿主能访问其他容器 HTTP 服务、策略 `/tmp` 可写，避免假阳性。

@@ -54,7 +54,7 @@
 
 1. **连接生命周期**：每个 episode 新建一条连接，episode 结束时由平台关闭连接。策略收到新连接或检测到 `vtla.episode_id` / `vtla.step == 0` 时，必须清空跨集历史隐状态与动作平滑缓存。
 2. **观测帧**：`PolicyRelay` 发送的字典仅包含 `metadata.observation_keys` 声明的键，外加不透明的 `vtla.episode_id` 与从 `0` 递增的控制步序号 `vtla.step`。
-3. **动作帧**：策略返回 `{"actions": np.ndarray}`（可选附带 `<= 4 KB` 的 JSON 兼容字典 `info`）。`actions` 的 `dtype` 必须为 `float32` 或 `float64`，形状为 `[H, 46]` 或单步 `[46]`，所有元素必须有限（无 `NaN`/`Inf`），`H >= action_horizon`。
+3. **动作帧**：策略返回 `{"actions": np.ndarray}`（可选附带 `<= 4 KB` 的 JSON 兼容字典 `info`）。`actions` 的 `dtype` 必须为有限数值类型（推荐 `float32` 或 `float64`），形状为 `[H, D]` 或单步 `[D]`（`ar508_l20_bimanual.v1` 为 `D=46`，`ar508_o6_bimanual.v1` 为 `D=26`），所有元素必须有限（无 `NaN`/`Inf`），`H >= action_horizon`。
 4. **锁步执行**：公共动作语义固定为 **`absolute_joint_position_rad`（关节绝对目标角，单位弧度）**，仿真与推理严格锁步（顺序执行前 `action_horizon` 步后采下一帧观测）。
 
 | 阶段预算 | 阈值与超限处置 |

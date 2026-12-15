@@ -207,6 +207,6 @@ If you find VTLA-Bench or its baselines useful in your research, please cite:
 
 ## License & Attribution
 
-- **Code** (`starter/`, `baselines/`, `scripts/`, `src/`, `tests/`): [Apache License 2.0](LICENSE) (`Copyright 2026 EvoLabs`).
+- **Code** (`starter/`, `baselines/`, `scripts/`, `src/`, `tests/`, `tools/vtla-policy-check/`): [Apache License 2.0](LICENSE) (`Copyright 2026 EvoLabs`).
 - **Public Documentation** (`docs/`): [CC-BY-4.0](docs/LICENSE.md).
 - **Third-Party Notices**: See [NOTICE](NOTICE) for attributions to OpenPI (Apache-2.0), `msgpack-numpy` (BSD-3-Clause), LeRobot (Apache-2.0), and SmolVLM2 (Apache-2.0).

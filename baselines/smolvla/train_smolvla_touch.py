@@ -35,11 +35,60 @@ from lerobot.configs.types import FeatureType, NormalizationMode, PolicyFeature
 from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
 
 CAMERAS = ("head", "wrist_left", "wrist_right")
+TASK_SLUG_TO_CODE = {
+    "s1": "S1",
+    "s1_grasp_slip_recovery": "S1",
+    "s2": "S2",
+    "s2_inhand_reorient": "S2",
+    "s3": "S3",
+    "s3_blind_insertion": "S3",
+    "s4": "S4",
+    "s4_bimanual_screw": "S4",
+    "s5": "S5",
+    "s5_tactile_handover": "S5",
+    "s6": "S6",
+    "s6_vbd_cup_stack": "S6",
+    "s7": "S7",
+    "s7_vbd_blind_ball_grasp": "S7",
+}
 STATE_DIM = 46
 ACTION_DIM = 46
 TACTILE_LATENT = 32
 DEEP_TACTILE_LATENT = 128
 COMBINED_STATE_DIM = STATE_DIM + TACTILE_LATENT  # 78
+
+
+def normalize_task_id(task_id: str) -> str:
+    """Normalize short codes (S1-S7) or canonical slugs (s1_grasp_slip_recovery..) to S1-S7."""
+    key = str(task_id).strip().lower()
+    if key in TASK_SLUG_TO_CODE:
+        return TASK_SLUG_TO_CODE[key]
+    raise ValueError(f"Unknown VTLA-Bench task identifier: {task_id!r}")
+
+
+def resolve_dataset_root(data_root: Path) -> Path:
+    """Resolve dataset root containing index.json (auto-selecting o6/ cohort subdir when present)."""
+    root = Path(data_root)
+    if not (root / "index.json").is_file() and (root / "o6" / "index.json").is_file():
+        return root / "o6"
+    return root
+
+
+def resolve_jpeg_episode_dir(jpeg_cache_dir: Path, rel_dir: str) -> Path | None:
+    """Resolve per-episode JPEG pack cache directory across root and o6/ cohort layouts."""
+    for candidate in (jpeg_cache_dir / rel_dir, jpeg_cache_dir / "o6" / rel_dir):
+        if (candidate / "offsets.npy").is_file() and (candidate / "frames.jpack").is_file():
+            return candidate
+    return None
+
+
+def has_split_episodes(data_root: Path, split: str, tasks: list[str] | None = None) -> bool:
+    idx_doc = json.loads((resolve_dataset_root(data_root) / "index.json").read_text(encoding="utf-8"))
+    allowed = {normalize_task_id(t) for t in tasks} if tasks else None
+    return any(
+        ep.get("split") == split and (allowed is None or normalize_task_id(ep["task_id"]) in allowed)
+        for ep in idx_doc.get("episodes", [])
+    )
 
 
 def canonicalize_tactile_grid(arr: np.ndarray) -> np.ndarray:
@@ -51,6 +100,20 @@ def canonicalize_tactile_grid(arr: np.ndarray) -> np.ndarray:
         out[..., 1:11, 1:5] = arr
         return out
     raise ValueError(f"Unsupported tactile grid shape {arr.shape[-2:]} (expected (12, 6) or (10, 4))")
+
+
+def canonicalize_episode_tactile(arr: np.ndarray) -> np.ndarray:
+    """Canonicalize tactile episode to bilateral (T, 2, 5, 12, 6) uint8 without duplicating single-hand data."""
+    padded = canonicalize_tactile_grid(np.asarray(arr, dtype=np.uint8))
+    if padded.ndim == 5 and padded.shape[1:3] == (2, 5):
+        return padded
+    if padded.ndim == 5 and padded.shape[1:3] == (1, 5):
+        padded = padded[:, 0]
+    if padded.ndim == 4 and padded.shape[1] == 5:
+        out = np.zeros((padded.shape[0], 2, 5, 12, 6), dtype=np.uint8)
+        out[:, 1] = padded
+        return out
+    raise ValueError(f"Unsupported episode tactile shape {arr.shape}")
 
 
 def decode_frame_rgb(video_path: Path, frame_idx: int) -> np.ndarray:
@@ -88,11 +151,16 @@ class VTLASmolVLADataset(Dataset):
         edge_pad_tactile: bool = False,
         epoch_samples: int = 16000,
         seed: int = 42,
+        tasks: list[str] | None = None,
+        stats_override: dict | None = None,
+        recompute_stats: bool = False,
         jpeg_cache_dir: Path | None = None,
         contact_sample_prob: float = 0.0,
+        image_size: int = 384,
     ) -> None:
-        self.data_root = data_root
+        self.data_root = resolve_dataset_root(data_root)
         self.jpeg_cache_dir = Path(jpeg_cache_dir) if jpeg_cache_dir is not None else None
+        self.image_size = int(image_size)
         self.split = split
         self.chunk_size = chunk_size
         self.tactile_history = tactile_history
@@ -101,31 +169,37 @@ class VTLASmolVLADataset(Dataset):
         self.epoch_samples = epoch_samples
         self.contact_sample_prob = float(contact_sample_prob)
 
-        idx_doc = json.loads((data_root / "index.json").read_text())
-        self.stats = idx_doc["stats"]
-        self.state_mean = np.asarray(self.stats["state_mean"], dtype=np.float32)
-        self.state_std = np.asarray(self.stats["state_std"], dtype=np.float32)
-        self.action_mean = np.asarray(self.stats["action_mean"], dtype=np.float32)
-        self.action_std = np.asarray(self.stats["action_std"], dtype=np.float32)
-
-        self.episodes = [e for e in idx_doc["episodes"] if e["split"] == split]
+        idx_doc = json.loads((self.data_root / "index.json").read_text(encoding="utf-8"))
+        allowed_tasks = {normalize_task_id(t) for t in tasks} if tasks else None
+        self.episodes = []
+        for raw_ep in idx_doc["episodes"]:
+            if raw_ep.get("split") != split:
+                continue
+            task_code = normalize_task_id(raw_ep["task_id"])
+            if allowed_tasks is not None and task_code not in allowed_tasks:
+                continue
+            self.episodes.append({**raw_ep, "task_code": task_code})
         if not self.episodes:
-            raise ValueError(f"No episodes found for split={split} in {data_root}")
+            raise ValueError(f"No episodes found for split={split} tasks={tasks} in {self.data_root}")
 
         self.by_task: dict[str, list[dict]] = {}
         for ep in self.episodes:
-            self.by_task.setdefault(ep["task_id"], []).append(ep)
+            self.by_task.setdefault(ep["task_code"], []).append(ep)
         self.task_ids = sorted(self.by_task.keys())
 
         # Keep traj.npz in RAM (all 350 episodes' traj.npz total < 45 MB!)
         self.traj_cache: dict[str, dict[str, np.ndarray]] = {}
         self.contact_indices: dict[str, np.ndarray] = {}
         self.jpeg_offsets: dict[str, np.ndarray] = {}
+        self.jpeg_ep_dirs: dict[str, Path] = {}
         for ep in self.episodes:
-            d = np.load(data_root / ep["rel_dir"] / "traj.npz")
-            tac = canonicalize_tactile_grid(d["tactile"].astype(np.uint8))
+            ep_dir = self.data_root / ep["rel_dir"]
+            d = np.load(ep_dir / "traj.npz")
+            state_arr = d["state"].astype(np.float32)
+            ep["n_frames"] = int(ep.get("n_frames") or state_arr.shape[0])
+            tac = canonicalize_episode_tactile(d["tactile"])
             self.traj_cache[ep["rel_dir"]] = {
-                "state": d["state"].astype(np.float32),
+                "state": state_arr,
                 "action": d["action"].astype(np.float32),
                 "tactile": tac,
             }
@@ -141,12 +215,31 @@ class VTLASmolVLADataset(Dataset):
                 else:
                     self.contact_indices[ep["rel_dir"]] = np.empty((0,), dtype=np.int64)
             if self.jpeg_cache_dir is not None:
-                off_p = self.jpeg_cache_dir / ep["rel_dir"] / "offsets.npy"
-                if off_p.is_file():
-                    self.jpeg_offsets[ep["rel_dir"]] = np.load(off_p)
+                ep_cache = resolve_jpeg_episode_dir(self.jpeg_cache_dir, ep["rel_dir"])
+                if ep_cache is not None:
+                    self.jpeg_ep_dirs[ep["rel_dir"]] = ep_cache
+                    self.jpeg_offsets[ep["rel_dir"]] = np.load(ep_cache / "offsets.npy")
         sample_traj = next(iter(self.traj_cache.values()))
         self.state_dim = int(sample_traj["state"].shape[-1])
         self.action_dim = int(sample_traj["action"].shape[-1])
+
+        if stats_override is not None:
+            self.stats = stats_override
+        elif recompute_stats and split == "train":
+            all_s = np.concatenate([v["state"] for v in self.traj_cache.values()], axis=0)
+            all_a = np.concatenate([v["action"] for v in self.traj_cache.values()], axis=0)
+            self.stats = {
+                "state_mean": all_s.mean(axis=0).astype(np.float32).tolist(),
+                "state_std": np.maximum(all_s.std(axis=0), 1e-2).astype(np.float32).tolist(),
+                "action_mean": all_a.mean(axis=0).astype(np.float32).tolist(),
+                "action_std": np.maximum(all_a.std(axis=0), 1e-2).astype(np.float32).tolist(),
+            }
+        else:
+            self.stats = idx_doc["stats"]
+        self.state_mean = np.asarray(self.stats["state_mean"], dtype=np.float32)
+        self.state_std = np.maximum(np.asarray(self.stats["state_std"], dtype=np.float32), 1e-6)
+        self.action_mean = np.asarray(self.stats["action_mean"], dtype=np.float32)
+        self.action_std = np.maximum(np.asarray(self.stats["action_std"], dtype=np.float32), 1e-6)
 
         # Deterministic validation indices
         self.val_pairs: list[tuple[dict, int]] = []
@@ -224,17 +317,27 @@ class VTLASmolVLADataset(Dataset):
         }
         if self.jpeg_cache_dir is not None and ep["rel_dir"] in self.jpeg_offsets:
             offs = self.jpeg_offsets[ep["rel_dir"]]
-            with open(self.jpeg_cache_dir / ep["rel_dir"] / "frames.jpack", "rb") as jf:
+            jpack_dir = self.jpeg_ep_dirs[ep["rel_dir"]]
+            with open(jpack_dir / "frames.jpack", "rb") as jf:
                 for ci, cam in enumerate(CAMERAS):
                     off, ln = int(offs[ci, t, 0]), int(offs[ci, t, 1])
                     jf.seek(off)
                     raw = jf.read(ln)
                     buf = torch.frombuffer(bytearray(raw), dtype=torch.uint8)
-                    sample[f"observation.images.{cam}"] = decode_jpeg(buf).float().div_(255.0)
+                    img = decode_jpeg(buf).float().div_(255.0)
+                    if img.shape[-2:] != (self.image_size, self.image_size):
+                        img = F.interpolate(
+                            img.unsqueeze(0), size=(self.image_size, self.image_size), mode="bilinear", align_corners=False
+                        ).squeeze(0)
+                    sample[f"observation.images.{cam}"] = img
         else:
             for cam in CAMERAS:
                 rgb = decode_frame_rgb(ep_dir / f"{cam}.mp4", t)
                 img = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255.0
+                if img.shape[-2:] != (self.image_size, self.image_size):
+                    img = F.interpolate(
+                        img.unsqueeze(0), size=(self.image_size, self.image_size), mode="bilinear", align_corners=False
+                    ).squeeze(0)
                 sample[f"observation.images.{cam}"] = img
         return sample
 
@@ -653,11 +756,12 @@ def save_trainable_checkpoint(
         "val_loss": val_loss,
         "trainable_state_dict": trainable_sd,
         "stats": stats,
-        "args": vars(args),
+        "args": {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
     }
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp.pt")
-    torch.save(payload, tmp)
-    tmp.replace(path)
+    torch.save(payload, str(tmp))
+    os.replace(tmp, path)
 
 
 def main() -> None:
@@ -689,6 +793,8 @@ def main() -> None:
     ap.add_argument("--state-noise-std", type=float, default=0.0, help="Gaussian proprio noise std during training")
     ap.add_argument("--tactile-dropout", type=float, default=0.0, help="Per-sample tactile latent dropout prob during training")
     ap.add_argument("--contact-gated", action="store_true", help="Gate tactile latent to zero whenever tactile history has zero contact")
+    ap.add_argument("--tasks", type=str, default="", help="Comma-separated task subset, e.g. S7 or S3 (empty = all)")
+    ap.add_argument("--recompute-stats", action="store_true", help="Recompute per-subset state/action normalization stats")
     ap.add_argument("--jpeg-cache-dir", type=Path, default=None, help="Optional pre-extracted per-episode JPEG pack cache")
     args = ap.parse_args()
 
@@ -700,6 +806,8 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+    task_list = [normalize_task_id(t) for t in args.tasks.split(",") if t.strip()] or None
+    recompute = bool(args.recompute_stats or (task_list is not None))
     edge_pad = args.tactile_fusion in ("token", "expert", "deep_expert")
     train_ds = VTLASmolVLADataset(
         args.data_root, split="train", chunk_size=args.chunk_size,
@@ -707,27 +815,44 @@ def main() -> None:
         edge_pad_tactile=edge_pad,
         epoch_samples=args.steps * args.batch_size * args.grad_accum + 1000,
         seed=args.seed,
+        tasks=task_list,
+        recompute_stats=recompute,
         jpeg_cache_dir=args.jpeg_cache_dir,
         contact_sample_prob=args.contact_sample_prob,
+        image_size=args.image_size,
     )
-    val_ds = VTLASmolVLADataset(
-        args.data_root, split="val", chunk_size=args.chunk_size,
-        tactile_history=args.tactile_history, tactile_stride=args.tactile_stride,
-        edge_pad_tactile=edge_pad, seed=args.seed,
-        jpeg_cache_dir=args.jpeg_cache_dir,
-    )
+    if has_split_episodes(args.data_root, "val", task_list):
+        val_ds: VTLASmolVLADataset | None = VTLASmolVLADataset(
+            args.data_root, split="val", chunk_size=args.chunk_size,
+            tactile_history=args.tactile_history, tactile_stride=args.tactile_stride,
+            edge_pad_tactile=edge_pad, seed=args.seed,
+            tasks=task_list,
+            stats_override=train_ds.stats,
+            jpeg_cache_dir=args.jpeg_cache_dir,
+            image_size=args.image_size,
+        )
+    else:
+        val_ds = None
+        print("[SmolVLATouch] WARNING: No 'val' split episodes found; skipping held-out validation.", flush=True)
+    val_eps_cnt = len(val_ds.episodes) if val_ds is not None else 0
     print(
-        f"[Dataset] tasks={train_ds.task_ids} train_eps={len(train_ds.episodes)} val_eps={len(val_ds.episodes)}",
+        f"[Dataset] tasks={train_ds.task_ids} train_eps={len(train_ds.episodes)} val_eps={val_eps_cnt} recompute_stats={recompute}",
         flush=True,
     )
 
     train_loader = DataLoader(
         train_ds, batch_size=args.batch_size, shuffle=True,
-        num_workers=args.workers, pin_memory=True, drop_last=True, persistent_workers=(args.workers > 0),
+        num_workers=args.workers, pin_memory=True,
+        drop_last=len(train_ds) >= args.batch_size,
+        persistent_workers=(args.workers > 0),
     )
-    val_loader = DataLoader(
-        val_ds, batch_size=args.batch_size, shuffle=False,
-        num_workers=min(2, args.workers), pin_memory=True,
+    val_loader = (
+        DataLoader(
+            val_ds, batch_size=args.batch_size, shuffle=False,
+            num_workers=min(2, args.workers), pin_memory=True,
+        )
+        if val_ds is not None
+        else None
     )
 
     model = SmolVLATouch(
@@ -806,7 +931,7 @@ def main() -> None:
             except StopIteration:
                 train_iter = iter(train_loader)
                 batch = next(train_iter)
-            with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
+            with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
                 loss = model(batch, device) / args.grad_accum
             loss.backward()
             step_loss += float(loss.detach().cpu())
@@ -830,29 +955,32 @@ def main() -> None:
 
         val_loss = None
         if step % args.val_every == 0 or step == args.steps:
-            model.eval()
-            cpu_rng = torch.get_rng_state()
-            cuda_rng = torch.cuda.get_rng_state(device) if device.type == "cuda" else None
-            torch.manual_seed(args.seed + 999)
-            if device.type == "cuda":
-                torch.cuda.manual_seed_all(args.seed + 999)
-            v_losses = []
-            with torch.no_grad():
-                for vb in val_loader:
-                    with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
-                        vl = model(vb, device)
-                    v_losses.append(float(vl.detach().cpu()))
-            torch.set_rng_state(cpu_rng)
-            if cuda_rng is not None:
-                torch.cuda.set_rng_state(cuda_rng, device)
-            val_loss = float(np.mean(v_losses)) if v_losses else float("nan")
-            print(f"[VAL] step={step:05d} val_loss={val_loss:.4f} (best={best_val:.4f})", flush=True)
-            if val_loss < best_val:
-                best_val = val_loss
-                save_trainable_checkpoint(
-                    args.out_dir / "best.pt", model, optimizer, step, val_loss, train_ds.stats, args
-                )
-            model.train()
+            if val_loader is not None:
+                model.eval()
+                cpu_rng = torch.get_rng_state()
+                cuda_rng = torch.cuda.get_rng_state(device) if device.type == "cuda" else None
+                torch.manual_seed(args.seed + 999)
+                if device.type == "cuda":
+                    torch.cuda.manual_seed_all(args.seed + 999)
+                v_losses = []
+                with torch.no_grad():
+                    for vb in val_loader:
+                        with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
+                            vl = model(vb, device)
+                        v_losses.append(float(vl.detach().cpu()))
+                torch.set_rng_state(cpu_rng)
+                if cuda_rng is not None:
+                    torch.cuda.set_rng_state(cuda_rng, device)
+                val_loss = float(np.mean(v_losses)) if v_losses else float("nan")
+                print(f"[VAL] step={step:05d} val_loss={val_loss:.4f} (best={best_val:.4f})", flush=True)
+                if val_loss < best_val:
+                    best_val = val_loss
+                    save_trainable_checkpoint(
+                        args.out_dir / "best.pt", model, optimizer, step, val_loss, train_ds.stats, args
+                    )
+                model.train()
+            else:
+                print(f"[VAL] step={step:05d} skipped (no 'val' split)", flush=True)
 
         if step % args.save_every == 0 or step == args.steps:
             ckpt_path = args.out_dir / f"step_{step:05d}.pt"

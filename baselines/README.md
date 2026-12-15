@@ -124,19 +124,31 @@ python3 baselines/smolvla/train_smolvla_touch.py \
 All three inference servers (`act_policy_server.py`, `diffusion_policy_server.py`, and `smolvla_policy_server.py`) automatically inspect checkpoint metadata (`no_tactile`, `tactile_fusion`, `contact_gated`, `tactile_history`, `tactile_stride`, `stats`) and build atop the prebuilt CUDA 12.8 base image `registry.sim.luban.tech/public/vtla-policy-base:cu128`:
 
 ```bash
-# Build ACT-Touch / ACT-Vision container (~5s incremental layer on public base)
+# Build ACT-Touch / ACT-Vision container from repo root (~5s incremental layer on public base)
 docker build -f baselines/act/Dockerfile.act \
   --build-arg CHECKPOINT_FILE=checkpoints/act_touch_pub350/best.pt \
+  --build-arg EMBODIMENT=ar508_l20_bimanual.v1 \
   --build-arg MODEL_NAME=act-touch \
   --build-arg MODEL_VERSION=v4-pub350-s1-s7 \
-  -t my-act-touch:v4 baselines/act/
+  -t my-act-touch:v4 .
 
-# Build DiffPol-Touch / DiffPol-Vision container
+# Build DiffPol-Touch / DiffPol-Vision container from repo root
 docker build -f baselines/diffusion/Dockerfile.diffusion \
   --build-arg CHECKPOINT_FILE=checkpoints/diffpol_touch_pub350/best.pt \
+  --build-arg EMBODIMENT=ar508_l20_bimanual.v1 \
   --build-arg MODEL_NAME=diffpol-touch \
   --build-arg MODEL_VERSION=v4-pub350-s1-s7 \
-  -t my-diffpol-touch:v4 baselines/diffusion/
+  -t my-diffpol-touch:v4 .
+
+# Build SmolVLA-Touch / SmolVLA-Vision container from repo root (pass EMBODIMENT=ar508_o6_bimanual.v1 for O6 checkpoints)
+docker build -f baselines/smolvla/Dockerfile.smolvla \
+  --build-arg CHECKPOINT_FILE=checkpoints/smolvla_touch_pub350/best.pt \
+  --build-arg PRETRAINED_DIR=pretrained/smolvla_base \
+  --build-arg HF_CACHE_DIR=pretrained/hf_cache \
+  --build-arg EMBODIMENT=ar508_l20_bimanual.v1 \
+  --build-arg MODEL_NAME=smolvla-touch \
+  --build-arg MODEL_VERSION=v4-pub350-s1-s7 \
+  -t my-smolvla-touch:v4 .
 
 # Offline read-only sandbox verification
 docker run --rm -d --name vtla-test --gpus all --network none --read-only --tmpfs /tmp \

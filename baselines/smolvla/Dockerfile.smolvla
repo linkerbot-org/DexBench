@@ -9,7 +9,7 @@ ARG MODEL_NAME=smolvla-touch
 ARG MODEL_VERSION=v4-pub350-s1-s7
 
 USER root
-COPY smolvla_policy_server.py /app/smolvla_policy_server.py
+COPY baselines/smolvla/smolvla_policy_server.py /app/smolvla_policy_server.py
 COPY ${CHECKPOINT_FILE} /opt/models/best.pt
 COPY ${PRETRAINED_DIR} /opt/models/smolvla_base
 COPY ${HF_CACHE_DIR} /opt/hf_cache

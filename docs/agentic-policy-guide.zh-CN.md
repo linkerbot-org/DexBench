@@ -35,7 +35,7 @@ VTLA-Bench 评测沙箱对参赛容器内部架构完全黑盒，不限定算法
 | **容器启动超时** | 从启动到 WebSocket 首次返回 metadata **`≤ 600 s`**（建议 `< 180 s`） | 在服务 `listen` 之前完成本地权重加载与 warm-up，避免首帧超时 |
 | **单次推理超时** | 离线模式 **`30 s`**；联网 `Online / API` 模式 **`120 s`** | 本地策略利用「快慢双系统」；远程 API 策略推荐 `action_horizon=30..60` 异步并发插值 |
 | **控制频率与动作语义** | `30 Hz`，`absolute_joint_position_rad`（`float32` / `float64`） | 动作块形状为 `(action_horizon, dims)`，`1 ≤ action_horizon ≤ 1000` |
-| **支持本体合同** | `ar508_l20_bimanual.v1`（**46 维**）<br>`ar508_o6_bimanual.v1`（**26 维**）<br>`ar508_l20_right.v1`（**23 维**） | 双臂含左右各 7-DoF ROKAE AR5-08 + 双手 LinkerHand L20（16×2）或 LinkerHand O6（6×2） |
+| **支持本体合同** | `ar508_l20_bimanual.v1`（**46 维**）<br>`ar508_o6_bimanual.v1`（**26 维**）<br>`ar508_l20_right.v1`（**23 维**）<br>`ar508_o6_right.v1`（**13 维**） | 双臂含左右各 7-DoF ROKAE AR5-08 + 双手 LinkerHand L20（16×2）或 LinkerHand O6（6×2） |
 
 ---
 
@@ -56,8 +56,8 @@ WebSocket 观测帧 (prompt, state, images, tactile 5×12×6, vtla.episode_id, v
 ┌──────────────────────────────┐  ┌────────────────────────┐
 │ System 2: 本地 VLM / 规划器   │  │ System 1: 技能原语执行器 │
 │ · 解析 prompt + 多视角 RGB    │  │ · 笛卡尔/关节轨迹插值    │
-│ · 结合触觉摘要选择子技能与参数 │──▶│ · 12×6 触觉力/滑移闭环   │
-│ · 异常恢复与重规划            │  │ · 输出 (H, 46/23) 关节角  │
+│ · 结合触觉摘要选择子技能与参数 │──▶│ · 12×6/10×4 触觉滑移闭环 │
+│ · 异常恢复与重规划            │  │ · 输出 (H, D) 目标关节角 │
 └──────────────────────────────┘  └───────────┬────────────┘
                                               │
                                               ▼
@@ -67,7 +67,7 @@ WebSocket 观测帧 (prompt, state, images, tactile 5×12×6, vtla.episode_id, v
 ### 为什么这种架构在 VTLA-Bench 上特别有优势？
 1. **规避视觉盲区与反捷径惩罚**：
    - `S3`（黑屏盲插）在遮挡阶段相机输出全黑；`S7`（盲抓软球）禁止碰前提前闭合手指（`closed_before_touch`）；`S6`（柔性叠杯）禁止捏扁纸杯（`cup_crushed`）。
-   - Agent 的事件检测器可直接读取 `observation.tactile.left` / `observation.tactile.right`（`uint8`，形状 `(5, 12, 6)`，5 指分别为 `Thumb / Index / Middle / Ring / Little`），在触觉非零接触触发后再切换至抓取/插入/柔顺力控技能。
+   - Agent 的事件检测器可直接读取 `observation.tactile.left` / `observation.tactile.right`（`uint8`，L20 为 `(5, 12, 6)`，O6 为 `(5, 10, 4)`，5 指分别为 `Thumb / Index / Middle / Ring / Little`），在触觉非零接触触发后再切换至抓取/插入/柔顺力控技能。
 2. **用 `action_horizon` 摊薄规划开销**：
    - 协议允许在 `metadata` 中声明合适的 `action_horizon`（例如 `4`～`15` 步，对应 `0.13 s`～`0.50 s`），既保持高频响应，又给慢思考留出充裕算力窗口。
 3. **利用 `info` 字段记录 Agent 决策链路**：
@@ -87,10 +87,10 @@ WebSocket 观测帧 (prompt, state, images, tactile 5×12×6, vtla.episode_id, v
   1. **不允许任何未定义字段**（否则触发 `policy_metadata_unknown_field`，整个作业直接拒绝）；
   2. **逐字节不可变**：平台首次连接会计算 `metadata` 原始字节的 SHA-256，后续每一条 episode 连接都会逐字节比对，**切勿在 metadata 中放入时间戳、随机 ID 或动态值**；
   3. **可用观测键**：
-     - 状态：`observation.state`（`float32[23]` 或 `float32[46]`）
+     - 状态：`observation.state`（`float32[D]`：`ar508_l20_bimanual.v1` 为 `46`，`ar508_o6_bimanual.v1` 为 `26`，`ar508_l20_right.v1` 为 `23`，`ar508_o6_right.v1` 为 `13`）
      - 任务指令：`prompt`（`str`）
      - 相机：`observation.images.<cam>`，可选相机为 `chest_left`、`chest_right`、`head_left`、`head_right`、`wrist_left`、`wrist_right`、`overview`（原生 `1280×720`，由平台按你声明的 `image_size` 与 `image_resize`（`stretch` / `letterbox`）统一缩放）
-     - 触觉：`observation.tactile.right`（单/双臂）、`observation.tactile.left`（仅双臂），形状 `(5, 12, 6)` `uint8`
+     - 触觉：`observation.tactile.right`（单/双臂）、`observation.tactile.left`（仅双臂），L20 形状 `(5, 12, 6)` `uint8`，O6 形状 `(5, 10, 4)` `uint8`
   4. **注意盲任务相机限制**：若评测套题启用盲视角限制，只允许声明合同允许的相机键，否则会触发 `blind_view_leak`。
 
 ### 4.2 推理循环：请求与响应格式
@@ -100,7 +100,7 @@ WebSocket 观测帧 (prompt, state, images, tactile 5×12×6, vtla.episode_id, v
   - `vtla.step`（`int`）：当前控制步索引（从 `0` 递增）
 - **服务端返回的动作字典**：
   - 仅允许键：`actions`（必填）、`info`（可选，JSON 字典 `≤ 4096 B`）、`server_timing` / `policy_timing`（可选计时字典）。**出现其他未知键会判定当集失败（`policy_response_unknown_field`）**。
-  - `actions`：有限数值矩阵，形状 `(action_horizon, dims)`（`ar508_l20_right.v1` 为 `(H, 23)`，`ar508_l20_bimanual.v1` 为 `(H, 46)`），不得包含 `NaN` / `Inf`。
+  - `actions`：有限数值矩阵，形状 `(action_horizon, dims)`（`ar508_l20_bimanual.v1` 为 `(H, 46)`，`ar508_o6_bimanual.v1` 为 `(H, 26)`，`ar508_l20_right.v1` 为 `(H, 23)`，`ar508_o6_right.v1` 为 `(H, 13)`），不得包含 `NaN` / `Inf`。
 
 ---
 
@@ -329,11 +329,13 @@ vtla-policy-check my-agentic-vtla:v1 \
 # 方式 A：通过 Hugging Face 下载数据集与公开仿真资产
 pip install -U "huggingface_hub[cli]"
 huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local-dir ./vtla_data
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --include "o6/*" --local-dir ./vtla_data_o6
 huggingface-cli download --repo-type dataset luban-arena/vtla-bench-assets --local-dir ./vtla_assets
 
 # 方式 B：国内镜像通过 ModelScope 下载数据集
 pip install -U modelscope
 modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
+modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local_dir ./vtla_data_o6
 ```
 
 ### Step 3：推送 Harbor 并提交打榜

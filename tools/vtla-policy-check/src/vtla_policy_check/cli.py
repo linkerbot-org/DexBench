@@ -52,6 +52,8 @@ def check_image(image, contract_id, *, steps=DEFAULT_STEPS, gpus=None, seed=202,
                 startup_timeout=STARTUP_TIMEOUT_S, request_timeout=None,
                 network="auto", docker=None):
     load(contract_id)  # 本地合同未知是工具/配置错误，不启动容器。
+    if type(steps) is not int or not 1 <= steps <= 10000:
+        raise ValueError("steps_must_be_between_1_and_10000")
     docker = docker or DockerCLI()
     static = docker.inspect_image(image, contract_id)
     if network == "auto":

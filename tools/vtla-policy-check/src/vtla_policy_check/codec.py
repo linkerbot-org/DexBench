@@ -26,9 +26,15 @@ import msgpack
 import numpy as np
 
 
+def _check_dtype(dtype: np.dtype) -> np.dtype:
+    if dtype.kind in ("V", "O", "c") or dtype.hasobject:
+        raise ValueError(f"Unsupported dtype: {dtype}")
+    return dtype
+
+
 def pack_array(obj):
-    if isinstance(obj, (np.ndarray, np.generic)) and obj.dtype.kind in ("V", "O", "c"):
-        raise ValueError(f"Unsupported dtype: {obj.dtype}")
+    if isinstance(obj, (np.ndarray, np.generic)):
+        _check_dtype(obj.dtype)
     if isinstance(obj, np.ndarray):
         return {b"__ndarray__": True, b"data": obj.tobytes(),
                 b"dtype": obj.dtype.str, b"shape": obj.shape}
@@ -39,9 +45,14 @@ def pack_array(obj):
 
 def unpack_array(obj):
     if b"__ndarray__" in obj:
-        return np.ndarray(buffer=obj[b"data"], dtype=np.dtype(obj[b"dtype"]), shape=obj[b"shape"])
+        data = obj.get(b"data")
+        if not isinstance(data, (bytes, bytearray)):
+            raise ValueError("Invalid __ndarray__ data buffer")
+        dtype = _check_dtype(np.dtype(obj[b"dtype"]))
+        return np.ndarray(buffer=data, dtype=dtype, shape=tuple(obj[b"shape"])).copy()
     if b"__npgeneric__" in obj:
-        return np.dtype(obj[b"dtype"]).type(obj[b"data"])
+        dtype = _check_dtype(np.dtype(obj[b"dtype"]))
+        return dtype.type(obj[b"data"])
     return obj
 
 

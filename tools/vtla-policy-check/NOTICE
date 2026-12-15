@@ -1,7 +1,7 @@
 VTLA Policy Check
 Copyright 2026 EvoLabs
 
-自有 checker、sandbox、reference、基础镜像服务脚本与 launcher，以及示例随机权重按 Apache License 2.0 提供；见 LICENSE。公开文档的许可见 docs/vtla-benchmark/public/LICENSE.md。
+自有 checker、sandbox、reference、基础镜像服务脚本与 launcher，以及示例随机权重按 Apache License 2.0 提供；见 LICENSE。公开文档的许可见仓库根目录 docs/LICENSE.md。
 
 本制品包含或改编下列第三方成果。第三方组件仍按各自许可提供；本 NOTICE 不改变其许可。
 
@@ -47,17 +47,15 @@ LeRobot
   Copyright 2024 The Hugging Face team. All rights reserved.
   https://github.com/huggingface/lerobot
   Apache License 2.0；其源码还带有自身 NOTICE/第三方归属，须一并保留。
-  r2/r3 构建对固定版本（LeRobot base 为 0.3.3，OpenPI base 为 git revision 0cf864870cf29f4738d3ade893e6fd13fbd7cdb5 / 0.1.0）
+  公共基础容器镜像构建时对固定版本（LeRobot base 为 0.3.3，OpenPI base 为 git revision 0cf864870cf29f4738d3ade893e6fd13fbd7cdb5 / 0.1.0）
   pyproject.toml 的推理依赖声明做了裁剪（包含移除推理运行不需要的 imageio[ffmpeg]、pynput、torchcodec、rerun-sdk 等），未改动模型算法；
-  修改位置由 base-images/lerobot/lerobot-inference-r2.patch 与 base-images/openpi/lerobot-openpi-inference-r2.patch 明示，
-  且补丁在保留上游版权与 Apache-2.0 许可头的同时，直接向被修改的 pyproject.toml 插入了 Apache-2.0 第 4(b) 条变更声明（同步收录于 third-party-notices/lerobot-{0.1.0,0.3.3}/MODIFICATION-NOTICE.txt）。
+  对应镜像构建补丁在保留上游版权与 Apache-2.0 许可头的同时，直接向被修改的 pyproject.toml 插入了 Apache-2.0 第 4(b) 条变更声明（并随基础镜像收录 MODIFICATION-NOTICE.txt）。
 
 gym-aloha 0.1.1
   https://pypi.org/project/gym-aloha/0.1.1/
   Apache License 2.0
-  OpenPI r2/r3 仅将其 pyproject.toml 中 imageio[ffmpeg] 声明改为 imageio，
-  去除推理剖面不需要的 FFmpeg 传递依赖；未改动环境算法。
-  修改位置见 base-images/openpi/gym-aloha-inference-r2.patch，补丁直接向被修改的 pyproject.toml 插入了 Apache-2.0 第 4(b) 条变更声明（同步收录于 third-party-notices/gym-aloha-0.1.1/MODIFICATION-NOTICE.txt）。
+  公共基础容器镜像仅将其 pyproject.toml 中 imageio[ffmpeg] 声明改为 imageio，
+  去除推理剖面不需要的 FFmpeg 传递依赖；未改动环境算法，并随基础镜像保留 Apache-2.0 第 4(b) 条变更声明（MODIFICATION-NOTICE.txt）。
 
 SmolVLM2 processor
   HuggingFaceTB/SmolVLM2-500M-Video-Instruct
