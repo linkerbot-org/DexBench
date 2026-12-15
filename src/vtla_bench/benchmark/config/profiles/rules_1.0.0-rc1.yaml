@@ -1,0 +1,154 @@
+# 发布候选规则：数值与 0.3.1-draft 完全一致，仅移除 draft 标记。
+# 球贴着目标盒内壁停稳时离壁约 1.0–1.7 mm（停在盒底的 61 集实测，无一集小于 1.0 mm），
+# 原 2 mm 余量会把这类已放进盒底的结果判成未放稳。0.3.0-draft 保持不变。
+rule_schema: evolabs.vtla_bench.rules.v0
+rule_version: 1.0.0-rc1
+
+contact:
+  activate_force_n: 0.05
+  activate_hold_s: 0.025
+  deactivate_force_n: 0.025
+  deactivate_hold_s: 0.050
+  event_merge_gap_s: 0.05
+  impact_window_s: 0.10
+
+geometry:
+  inside_epsilon_m: 0.0
+  footprint_inset_m: 0.0
+
+checkers:
+  reach_inside:
+    hold_s: 0.05
+  # 先触后动：手上任一触点读数达到 tactile_counts 并保持 tactile_hold_s 算摸到；
+  # 摸到前 quiet_window_s 内任一手指关节指令的变化量达到 quiet_max_change_rad 记"未触先动"；
+  # 摸到后任一手指关节相对摸到时刻变化 motion_change_rad 并保持 motion_hold_s 算开始动手。
+  # 110 集实测：ACT V3 各权重摸到前 1 s 最大变化 0.027 rad，摸到后 0.7–2.7 s 开始动手。
+  touch_before_close:
+    tactile_counts: 3
+    tactile_hold_s: 0.10
+    quiet_window_s: 1.0
+    quiet_max_change_rad: 0.05
+    motion_change_rad: 0.10
+    motion_hold_s: 0.30
+  caged:
+    min_pads: 2
+    hold_s: 0.20
+  held:
+    min_pads: 2
+    window_s: 0.20
+    max_palm_drift_m: 0.015
+  lift_clear:
+    exit_clearance_m: 0.01
+    support_force_n: 0.025
+    hold_s: 0.20
+    min_lift_m: 0.05
+  above_target:
+    rim_clearance_m: 0.01
+    hold_s: 0.10
+  deposited:
+    floor_gap_m: 0.005
+    max_speed_mps: 0.05
+    hold_s: 0.10
+  release_in:
+    residual_force_n: 0.025
+    hold_s: 0.10
+    # null 表示不以释放高度限制合法性；高度仍进入 Q。
+    max_rim_overshoot_m: null
+    held_lookback_s: 0.20
+  settled_in:
+    max_speed_mps: 0.05
+    max_angular_speed_radps: 1.0
+    hold_s: 0.50
+  retreat:
+    clearance_m: 0.02
+    hold_s: 0.20
+  commit:
+    max_box_shift_m: 0.02
+    max_box_tilt_deg: 10.0
+  all_done:
+    retreat_hold_s: 1.0
+  force_budget:
+    hold_s: 0.05
+  gentle_release:
+    max_height_m: 0.04
+    max_speed_mps: 0.15
+    max_impulse_ns: 0.06
+  retain_challenge:
+    pre_hold_s: 0.5
+    post_window_s: 1.0
+    max_drift_m: 0.02
+
+attempts:
+  slip_break_s: 0.10
+  slip_only_outside_target: true
+
+# 保留阈值路径以复用历史测量代码；操作限额类别由 scoring 显式降为扣分。
+hard_violations:
+  penetration:
+    depth_m: 0.005
+    hold_s: 0.025
+    spike_m: 0.010
+  self_penetration:
+    depth_m: 0.005
+    hold_s: 0.025
+    spike_m: 0.010
+  object_force:
+    force_n: 30.0
+    hold_s: 0.05
+    spike_n: 60.0
+  forbidden_collision:
+    impulse_ns: 0.02
+    force_n: 5.0
+    hold_s: 0.05
+  pad_wall_contact:
+    force_n: 10.0
+    hold_s: 0.05
+    impulse_ns: 0.10
+  box_destroyed:
+    shift_m: 0.05
+    tilt_deg: 20.0
+  box_disturbed:
+    shift_m: 0.02
+    tilt_deg: 10.0
+  out_of_bounds:
+    below_table_m: 0.05
+  timeout_s: 480.0
+
+safety_coverage:
+  unknown_actor_force_n: 0.5
+  unknown_actor_max_fraction: 0.001
+
+scoring:
+  operation_limits:
+    points_per_category: 10.0
+    max_points: 30.0
+    # 同类别、跨物体或多次触发只扣一次，但违规证据逐条保留。
+    categories:
+      object_force: [object_overforce, object_overforce_spike]
+      pad_wall_contact: [pad_wall_overforce, pad_wall_impulse]
+      touch_before_close: [motion_before_touch]
+  milestone_weights:
+    touch: 0.05
+    lift_clear: 0.25
+    above_target: 0.10
+    release_in: 0.15
+    settled_in: 0.15
+    commit: 0.30
+  pending_touch_weight: 0.05
+  weights:
+    success: 0.60
+    progress: 0.30
+    quality: 0.10
+  quality:
+    force_p95:
+      good: 8.0
+      bad: 20.0
+    release_height:
+      good: 0.01
+      bad: 0.06
+    release_speed:
+      good: 0.05
+      bad: 0.30
+    impact_impulse:
+      good: 0.02
+      bad: 0.08

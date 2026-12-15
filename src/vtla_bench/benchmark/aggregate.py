@@ -187,6 +187,11 @@ def robust_score(clean_mean: float, perturbed_means: Sequence[float]) -> float |
 # ---------------------------------------------------------------------------
 
 
+def _json_interval(interval):
+    return [float(value) if value is not None and math.isfinite(value) else None
+            for value in interval]
+
+
 @dataclass
 class TaskSummary:
     task_id: str
@@ -203,6 +208,11 @@ class TaskSummary:
     hard_violation_rate: float | None
     unverified_rate: float | None
     platform_fault_rate: float | None
+    n_policy_faults: int
+    n_platform_faults: int
+    n_insufficient_evidence: int
+    retry_count: int
+    platform_fault_attempts: int
     failure_distribution: dict[str, int] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
@@ -213,14 +223,19 @@ class TaskSummary:
             "n_eligible": self.n_eligible,
             "successes": self.successes,
             "success_rate": self.success_rate,
-            "success_ci": list(self.success_ci),
+            "success_ci": _json_interval(self.success_ci),
             "score_mean": self.score_mean,
-            "score_ci": list(self.score_ci),
+            "score_ci": _json_interval(self.score_ci),
             "progress_mean": self.progress_mean,
             "quality_mean": self.quality_mean,
             "hard_violation_rate": self.hard_violation_rate,
             "unverified_rate": self.unverified_rate,
             "platform_fault_rate": self.platform_fault_rate,
+            "n_policy_faults": self.n_policy_faults,
+            "n_platform_faults": self.n_platform_faults,
+            "n_insufficient_evidence": self.n_insufficient_evidence,
+            "retry_count": self.retry_count,
+            "platform_fault_attempts": self.platform_fault_attempts,
             "failure_distribution": dict(sorted(self.failure_distribution.items())),
         }
 
@@ -237,6 +252,11 @@ class RunSummary:
     title: str
     n_episodes: int
     n_diagnostic: int
+    n_policy_faults: int
+    n_platform_faults: int
+    n_insufficient_evidence: int
+    retry_count: int
+    platform_fault_attempts: int
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -250,7 +270,37 @@ class RunSummary:
             "boards_missing": list(self.boards_missing),
             "n_episodes": self.n_episodes,
             "n_diagnostic": self.n_diagnostic,
+            "n_policy_faults": self.n_policy_faults,
+            "n_platform_faults": self.n_platform_faults,
+            "n_insufficient_evidence": self.n_insufficient_evidence,
+            "retry_count": self.retry_count,
+            "platform_fault_attempts": self.platform_fault_attempts,
         }
+
+
+def _final_attempts(rows):
+    """同一逻辑集只保留最大 attempt；历史故障次数由最终报告的审计字段携带。"""
+    selected = {}
+    for row in rows:
+        attempt = row.get("attempt_index", 0)
+        retry = row.get("retry_count", 0)
+        identity = (row["task_id"], row.get("judge_hash"), row["episode_uuid"])
+        if type(attempt) is not int or attempt < 0 or type(retry) is not int or retry != attempt:
+            raise ValueError(f"invalid_report_attempt:{identity}")
+        previous = selected.get(identity)
+        if previous is not None:
+            previous_attempt = previous.get("attempt_index", 0)
+            if (previous.get("request_sha256") and row.get("request_sha256")
+                    and previous["request_sha256"] != row["request_sha256"]):
+                raise ValueError(f"conflicting_report_request:{identity}")
+            if attempt < previous_attempt:
+                continue
+            if attempt == previous_attempt:
+                if previous != row:
+                    raise ValueError(f"conflicting_report:{identity}")
+                continue
+        selected[identity] = row
+    return list(selected.values())
 
 
 def aggregate_run(
@@ -270,10 +320,12 @@ def aggregate_run(
     子榜缺任务时不补权重，直接在标题里写清只有哪几个板。
     """
 
-    rows = list(reports)
+    rows = _final_attempts(list(reports))
     by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    all_by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
     diagnostic = 0
     for row in rows:
+        all_by_task[str(row["task_id"])].append(row)
         if row.get("leaderboard_eligible"):
             by_task[str(row["task_id"])].append(row)
         else:
@@ -281,14 +333,15 @@ def aggregate_run(
 
     board_map = dict(board_of_task or {})
     summaries: dict[str, TaskSummary] = {}
-    for task_id, entries in by_task.items():
+    for task_id, audit_entries in all_by_task.items():
         summaries[task_id] = _summarise_task(
             task_id,
-            entries,
+            by_task.get(task_id, []),
             board_map.get(task_id, "A"),
             cluster_of or {},
             seed=seed,
             n_boot=n_boot,
+            audit_entries=audit_entries,
         )
 
     board_scores: dict[str, float | None] = {}
@@ -321,6 +374,11 @@ def aggregate_run(
         title=title,
         n_episodes=len(rows),
         n_diagnostic=diagnostic,
+        n_policy_faults=sum(task.n_policy_faults for task in summaries.values()),
+        n_platform_faults=sum(task.n_platform_faults for task in summaries.values()),
+        n_insufficient_evidence=sum(task.n_insufficient_evidence for task in summaries.values()),
+        retry_count=sum(task.retry_count for task in summaries.values()),
+        platform_fault_attempts=sum(task.platform_fault_attempts for task in summaries.values()),
     )
 
 
@@ -332,6 +390,7 @@ def _summarise_task(
     *,
     seed: int,
     n_boot: int,
+    audit_entries: list[dict[str, Any]],
 ) -> TaskSummary:
     n = len(entries)
     clusters = [
@@ -348,7 +407,14 @@ def _summarise_task(
     qualities = [float(row["Q"]) for row in entries if row.get("Q") is not None]
     violated = sum(1 for row in entries if row.get("G") == "violated")
     unverified = sum(1 for row in entries if row.get("G") == "unverified")
-    platform = sum(int(row.get("n_platform_faults", 0)) for row in entries)
+    policy_faults = sum(int(row.get("n_policy_faults", 0)) for row in audit_entries)
+    platform_faults = sum(int(row.get("n_platform_faults", 0)) for row in audit_entries)
+    insufficient = sum(row.get("outcome") == "insufficient_evidence" for row in audit_entries)
+    retries = sum(int(row.get("retry_count", 0)) for row in audit_entries)
+    platform_attempts = sum(
+        max(int(row.get("platform_fault_attempts", 0)), int(row.get("n_platform_faults", 0)))
+        for row in audit_entries
+    )
 
     failures: dict[str, int] = defaultdict(int)
     for row in entries:
@@ -376,7 +442,12 @@ def _summarise_task(
         quality_mean=float(np.mean(qualities)) if qualities else None,
         hard_violation_rate=violated / n if n else None,
         unverified_rate=unverified / n if n else None,
-        platform_fault_rate=platform / n if n else None,
+        platform_fault_rate=platform_attempts / (n + platform_attempts) if n + platform_attempts else None,
+        n_policy_faults=policy_faults,
+        n_platform_faults=platform_faults,
+        n_insufficient_evidence=insufficient,
+        retry_count=retries,
+        platform_fault_attempts=platform_attempts,
         failure_distribution=dict(failures),
     )
 

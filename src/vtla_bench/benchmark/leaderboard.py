@@ -22,9 +22,11 @@ import dataclasses
 import json
 import math
 import pathlib
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import Any
 
 from . import aggregate as ag
@@ -33,8 +35,15 @@ from . import report as rp
 from . import spec as sp
 from .judge import judge as judge_episode
 from .judge import judge_hash as compute_judge_hash
+from .submission import (
+    SUBMISSION_FIELDS,
+    SubmissionError,
+    load_submission_manifest,
+    require_suite_version,
+)
 
-LEADERBOARD_SCHEMA = "evolabs.vtla_bench.leaderboard_multi.v0"
+LEADERBOARD_SCHEMA = "evolabs.vtla_bench.leaderboard_multi.v1"
+WEEKLY_SUITE = re.compile(r"^(?P<suite>.+)@(?P<year>[0-9]{4})-W(?P<week>[0-9]{2})$")
 
 #: 板名。主榜之外的都是诊断板，两者的数字永远不混在一起比较。
 BOARD_MAIN = "Main"
@@ -141,6 +150,8 @@ class Submission:
     """一条提交（一个 run 目录）。"""
 
     submission_id: str
+    submission_identity: str | None
+    submission: dict[str, str] | None
     run_dir: str
     policy_name: str
     policy_name_source: str
@@ -167,6 +178,8 @@ class Submission:
     def as_dict(self) -> dict[str, Any]:
         return {
             "submission_id": self.submission_id,
+            "submission_identity": self.submission_identity,
+            "submission": dict(self.submission) if self.submission is not None else None,
             "run_dir": self.run_dir,
             "policy_name": self.policy_name,
             "policy_name_source": self.policy_name_source,
@@ -198,6 +211,8 @@ class Leaderboard:
 
     suite: str
     title: str
+    suite_version: str
+    archive_read_only: bool
     submissions: tuple[Submission, ...]
     statistical_groups: dict[str, dict[str, list[list[str]]]]
     caveats: tuple[str, ...]
@@ -207,6 +222,8 @@ class Leaderboard:
             "leaderboard_schema": LEADERBOARD_SCHEMA,
             "suite": self.suite,
             "title": self.title,
+            "suite_version": self.suite_version,
+            "archive_read_only": self.archive_read_only,
             "boards": {
                 board: [s.submission_id for s in self.submissions if s.board_class == board]
                 for board in (BOARD_MAIN, BOARD_PRIVILEGED, BOARD_PROXY)
@@ -395,9 +412,18 @@ def gate_rescore_consistency(
             skipped += 1
             continue
         # verdict 由 S / primary_failure 派生；旧报告没有这个字段，比对时两边都剔除。
+        attempt = {
+            key: target.get(key, 0 if key != "request_sha256" else None)
+            for key in (
+                "attempt_index",
+                "retry_count",
+                "request_sha256",
+                "platform_fault_attempts",
+            )
+        }
         recomputed = {
             k: v
-            for k, v in judge_episode(record, spec, strict=False).as_dict().items()
+            for k, v in judge_episode(record, spec, strict=False, attempt=attempt).as_dict().items()
             if k != "verdict"
         }
         reference = {k: v for k, v in target.items() if k not in ("report_schema", "verdict")}
@@ -417,6 +443,91 @@ def _canonical(payload: Any) -> str:
     return json.dumps(json_safe(payload), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
+def _read_submission_manifest(run_dir: pathlib.Path) -> dict[str, Any] | None:
+    """读平台生成的只读身份投影；榜单进程不登记、不修改、不另造身份。"""
+
+    path = run_dir / "submission.json"
+    if not path.exists():
+        return None
+    try:
+        return load_submission_manifest(path)
+    except SubmissionError as error:
+        raise LeaderboardError(str(error)) from error
+
+
+def _platform_submission(
+    run_dirs: Sequence[pathlib.Path],
+) -> tuple[dict[str, str] | None, str | None]:
+    manifests = [(directory, _read_submission_manifest(directory)) for directory in run_dirs]
+    present = [(directory, manifest) for directory, manifest in manifests if manifest is not None]
+    if not present:
+        return None, None
+    if len(present) != len(run_dirs):
+        missing = ",".join(str(directory) for directory, manifest in manifests if manifest is None)
+        raise LeaderboardError(f"benchmark_submission_manifest_missing:{missing}")
+    first = present[0][1]
+    assert first is not None
+    identity = {key: str(first[key]) for key in SUBMISSION_FIELDS}
+    identity_hash = str(first["submission_identity"])
+    for directory, manifest in present[1:]:
+        assert manifest is not None
+        other = {key: str(manifest[key]) for key in SUBMISSION_FIELDS}
+        if other != identity or manifest["submission_identity"] != identity_hash:
+            raise LeaderboardError(f"benchmark_submission_identity_conflict:{directory}")
+    return identity, identity_hash
+
+
+def _suite_week(suite_version: str) -> tuple[int, int] | None:
+    match = WEEKLY_SUITE.fullmatch(suite_version)
+    if match is None:
+        return None
+    year, week = int(match.group("year")), int(match.group("week"))
+    try:
+        date.fromisocalendar(year, week, 1)
+    except ValueError as error:
+        raise LeaderboardError(
+            f"benchmark_leaderboard_suite_week_invalid:{suite_version}"
+        ) from error
+    return year, week
+
+
+def _select_suite_version(
+    submissions: Sequence[Submission], requested: str | None, as_of: date | None
+) -> tuple[str, bool]:
+    """默认只选当前 ISO 周；显式选旧周时返回只读归档，无周标签的旧离线运行保持兼容。"""
+
+    today = as_of or datetime.now(UTC).date()
+    current = (today.isocalendar().year, today.isocalendar().week)
+    available = sorted({submission.suite_version for submission in submissions})
+    weekly = [version for version in available if _suite_week(version) is not None]
+    if requested is None:
+        if weekly:
+            matches = [version for version in weekly if _suite_week(version) == current]
+            if not matches:
+                raise LeaderboardError(
+                    f"benchmark_leaderboard_current_suite_missing:{current[0]}-W{current[1]:02d}"
+                )
+            if len(matches) > 1:
+                raise LeaderboardError(
+                    "benchmark_leaderboard_current_suite_ambiguous:" + ",".join(matches)
+                )
+            selected = matches[0]
+        elif len(available) == 1:
+            selected = available[0]
+        else:
+            raise LeaderboardError(
+                "benchmark_leaderboard_current_suite_ambiguous:" + ",".join(available)
+            )
+    else:
+        if requested not in available:
+            raise LeaderboardError(f"benchmark_leaderboard_suite_missing:{requested}")
+        selected = requested
+    week = _suite_week(selected)
+    if week is not None and week > current:
+        raise LeaderboardError(f"benchmark_leaderboard_future_suite:{selected}")
+    return selected, (week is not None and week != current)
+
+
 # ---------------------------------------------------------------------------
 # 出榜
 # ---------------------------------------------------------------------------
@@ -432,12 +543,16 @@ def build_leaderboard(
     reports_dir: pathlib.Path | str | None = None,
     n_boot: int = 2000,
     seed: int = ag.ANALYSIS_SEED,
+    suite_version: str | None = None,
+    as_of: date | None = None,
 ) -> Leaderboard:
     """把若干提交做成一张榜。
 
     每个 ``run_dirs`` 目录是一条以目录名命名的提交；``submissions`` 的每项 ``(名字, 目录列表)``
     把多个目录（例如多个单集锁步运行）合成一条提交。目录下的 episode 递归发现。
     ``reports_dir`` 给出时从 ``report_base`` 影子目录读报告（判分时用了 ``--reports-dir``）。
+    平台提交的 ``suite_version`` 只读自 ``submission.json``；缺省仅显示 ``as_of`` 所在 ISO 周，
+    显式选择旧周会标记为只读归档。不同周的提交和统计组永不混排。
     """
 
     resolver = spec_resolver or _default_spec_resolver
@@ -451,26 +566,41 @@ def build_leaderboard(
     ]
     if not entries:
         raise LeaderboardError("benchmark_leaderboard_no_submissions")
-    names = [name for name, _, _ in entries]
+    records: list[tuple[Submission, list[dict[str, Any]]]] = []
+    for name, name_source, dirs in entries:
+        records.append(
+            _build_submission(
+                name,
+                name_source,
+                dirs,
+                judge_hash=judge_hash,
+                reports_dir=pathlib.Path(reports_dir) if reports_dir is not None else None,
+                suite=suite,
+                resolver=resolver,
+                n_boot=n_boot,
+                seed=seed,
+            )
+        )
+
+    selected_version, archive_read_only = _select_suite_version(
+        [submission for submission, _ in records], suite_version, as_of
+    )
+    records = [item for item in records if item[0].suite_version == selected_version]
+    names = [submission.submission_id for submission, _ in records]
     if duplicated := sorted({name for name in names if names.count(name) > 1}):
         raise LeaderboardError("benchmark_leaderboard_duplicate_submission:" + ",".join(duplicated))
-    built: list[Submission] = []
-    all_reports: list[dict[str, Any]] = []
-    for name, name_source, dirs in entries:
-        submission, reports = _build_submission(
-            name,
-            name_source,
-            dirs,
-            judge_hash=judge_hash,
-            reports_dir=pathlib.Path(reports_dir) if reports_dir is not None else None,
-            suite=suite,
-            resolver=resolver,
-            n_boot=n_boot,
-            seed=seed,
+    identities = [
+        submission.submission_identity
+        for submission, _ in records
+        if submission.submission_identity is not None
+    ]
+    if duplicated := sorted({key for key in identities if identities.count(key) > 1}):
+        raise LeaderboardError(
+            "benchmark_leaderboard_duplicate_submission_identity:" + ",".join(duplicated)
         )
-        built.append(submission)
-        all_reports.extend(reports)
 
+    built = [submission for submission, _ in records]
+    all_reports = [row for _, reports in records for row in reports]
     built.sort(key=lambda s: (_board_order(s.board_class), s.submission_id))
     groups = _statistical_groups(built)
     title = _title(suite, built)
@@ -478,6 +608,8 @@ def build_leaderboard(
     return Leaderboard(
         suite=suite,
         title=title,
+        suite_version=selected_version,
+        archive_read_only=archive_read_only,
         submissions=tuple(built),
         statistical_groups=groups,
         caveats=caveats,
@@ -508,6 +640,7 @@ def _build_submission(
             found.setdefault(directory.resolve(), directory)
     episode_dirs = [found[key] for key in sorted(found)]
     label = ",".join(str(run_dir) for run_dir in run_dirs)
+    platform_submission, platform_identity = _platform_submission(run_dirs)
     if not episode_dirs:
         raise LeaderboardError(f"benchmark_leaderboard_no_episodes:{label}")
 
@@ -517,8 +650,22 @@ def _build_submission(
         reports.extend(_load_reports_for(directory, judge_hash, reports_dir))
     if not reports:
         raise LeaderboardError(f"benchmark_leaderboard_no_reports:{label}")
+    reports = ag._final_attempts(reports)
 
     identity = _submission_identity(name, name_source, metas)
+    if platform_submission is not None:
+        try:
+            for meta in metas:
+                require_suite_version(meta, platform_submission)
+        except SubmissionError as error:
+            raise LeaderboardError(str(error)) from error
+        report_hashes = {str(row.get("judge_hash")) for row in reports}
+        if report_hashes != {platform_submission["judge_hash"]}:
+            raise LeaderboardError(
+                "benchmark_submission_judge_mismatch:" + ",".join(sorted(report_hashes))
+            )
+        # 周身份以平台注册表的只读投影为准，任务 YAML 和录制 meta 都不能覆盖它。
+        identity["suite_version"] = platform_submission["suite_version"]
     # 规则包与 judge 版本以报告为准：报告才是判定口径的载体。
     identity["rule_version"] = _first(row.get("rule_version") for row in reports)
     identity["judge_hash"] = _first(row.get("judge_hash") for row in reports)
@@ -611,6 +758,8 @@ def _build_submission(
 
     submission = Submission(
         submission_id=submission_id,
+        submission_identity=platform_identity,
+        submission=platform_submission,
         run_dir=label,
         policy_name=identity["policy_name"],
         policy_name_source=identity["policy_name_source"],
@@ -833,6 +982,9 @@ def summary_markdown(board: Leaderboard) -> str:
     """一页纸的人读榜单。风格与 ``report.summary_markdown`` 一致：标题写清覆盖范围。"""
 
     lines: list[str] = [f"# {board.title}", ""]
+    visibility = "只读归档，不与当周混排" if board.archive_read_only else "当周"
+    lines.append(f"套件版本：`{board.suite_version}`（{visibility}）")
+    lines.append("")
     ranked = [s for s in board.submissions if s.ranked]
     lines.append(
         f"共 {len(board.submissions)} 条提交，其中 {len(ranked)} 条参与排名；"
@@ -908,6 +1060,12 @@ def write_leaderboard(
     directory.mkdir(parents=True, exist_ok=True)
     json_path = directory / "leaderboard.json"
     md_path = directory / "summary.md"
+    if board.archive_read_only and (json_path.exists() or md_path.exists()):
+        raise LeaderboardError(f"benchmark_leaderboard_archive_read_only:{directory}")
+    if json_path.is_file():
+        existing = json.loads(json_path.read_text(encoding="utf-8"))
+        if isinstance(existing, dict) and existing.get("archive_read_only"):
+            raise LeaderboardError(f"benchmark_leaderboard_archive_read_only:{directory}")
     json_path.write_text(dumps(board), encoding="utf-8")
     md_path.write_text(summary_markdown(board), encoding="utf-8")
     return json_path, md_path

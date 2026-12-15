@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import hashlib
+import pathlib
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -22,7 +23,27 @@ from . import metrics as mx
 from . import scoring as sc
 
 #: judge 实现版本。改判定逻辑（不只是阈值）必须 bump 它，否则历史 report 会被误认为同口径。
-JUDGE_VERSION = "0.1.8"
+JUDGE_VERSION = "0.1.9"
+
+#: BBT 判定的本地源码闭包；哈希直接读文件字节，不能只靠人工记得 bump 版本号。
+JUDGE_SOURCE_FILES = (
+    "judge.py",
+    "checkers.py",
+    "diagnostics.py",
+    "episode.py",
+    "metrics.py",
+    "scoring.py",
+    "geometry.py",
+    "spec.py",
+    "submission.py",
+)
+
+
+def _judge_source_sha256() -> str:
+    root = pathlib.Path(__file__).parent
+    return hashlib.sha256(
+        b"".join((root / name).read_bytes() for name in JUDGE_SOURCE_FILES)
+    ).hexdigest()
 
 
 class JudgeError(RuntimeError):
@@ -53,11 +74,21 @@ class JudgeResult:
     leaderboard_eligible: bool
     n_policy_faults: int
     n_platform_faults: int
+    outcome: str | None = None
+    protocol_fault: dict[str, Any] | None = None
+    attempt_index: int = 0
+    retry_count: int = 0
+    request_sha256: str | None = None
+    platform_fault_attempts: int = 0
     diagnostics: dict[str, Any] = field(default_factory=dict)
     scorecard: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
+        outcome = self.outcome or (
+            "platform_fault" if self.n_platform_faults else "success" if self.success else "failure"
+        )
+        undetermined = outcome in ("platform_fault", "insufficient_evidence", "stopped")
         return {
             "episode_uuid": self.episode_uuid,
             "task_id": self.task_id,
@@ -67,13 +98,13 @@ class JudgeResult:
             "Q": self.quality,
             "G": self.grade,
             "score": self.score,
-            "outcome": "success" if self.success else "failure",
+            "outcome": outcome,
             "primary_failure": self.primary_failure,
             # 与五场景报告同形的统一结论，由 S / primary_failure 派生，不是新判据。
             "verdict": {
-                "passed": bool(self.success),
-                "status": "passed" if self.success else "failed",
-                "reason": None if self.success else self.primary_failure,
+                "passed": None if undetermined else bool(self.success),
+                "status": "passed" if outcome == "success" else "failed" if outcome == "failure" else outcome,
+                "reason": None if self.success and not undetermined else self.primary_failure,
             },
             "all_failures": self.all_failures,
             "checker_evidence": self.checker_results,
@@ -88,6 +119,11 @@ class JudgeResult:
             "leaderboard_eligible": self.leaderboard_eligible,
             "n_policy_faults": self.n_policy_faults,
             "n_platform_faults": self.n_platform_faults,
+            "protocol_fault": self.protocol_fault,
+            "attempt_index": self.attempt_index,
+            "retry_count": self.retry_count,
+            "request_sha256": self.request_sha256,
+            "platform_fault_attempts": self.platform_fault_attempts,
             "diagnostics": self.diagnostics,
             "scorecard": self.scorecard,
             "notes": self.notes,
@@ -95,9 +131,11 @@ class JudgeResult:
 
 
 def judge_hash(spec: Any) -> str:
-    """报告文件名。判定实现 + 规格内容 + 规则版本三者任一变化都会换名字，多版本共存。"""
+    """报告文件名。判定源码、完整规格或规则版本任一变化都会换名字。"""
 
-    payload = f"{JUDGE_VERSION}|{spec.spec_sha256}|{spec.rules.version}"
+    payload = (
+        f"{JUDGE_VERSION}|{_judge_source_sha256()}|{spec.spec_sha256}|{spec.rules.version}"
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
@@ -132,15 +170,49 @@ def timing_resolution_notes(spec: Any) -> list[str]:
     return notes
 
 
-def judge(record: ep.EpisodeRecord, spec: Any, *, strict: bool = True) -> JudgeResult:
+def _policy_fault_result(record, spec, attempt):
+    """协议已判定模型失败时，不再让缺失的物理证据把这次失败改写成证据不足。"""
+    fault = next(
+        (event.get("fault") for event in reversed(record.events)
+         if event.get("name") == "policy_fault" and isinstance(event.get("fault"), dict)),
+        None,
+    )
+    reason = (fault or {}).get("reason") or "policy_fault"
+    eligible = (spec.task.release_ready and spec.runtime.lockstep
+                and spec.scene.hidden_source_verified)
+    return JudgeResult(
+        episode_uuid=record.episode_uuid, task_id=spec.task.task_id,
+        success=False, progress=0.0, progress_peak=0.0, quality=None,
+        grade=sc.G_UNVERIFIED, score=0.0, primary_failure=reason,
+        all_failures=[{"kind": "policy_fault", "reason": reason}],
+        checker_results=[], per_object={}, metrics={},
+        safety_coverage={"verified": False, "notes": ["policy_fault_before_safety_assessment"]},
+        violations=[], judge_hash=judge_hash(spec), judge_version=JUDGE_VERSION,
+        rule_version=spec.rules.version, spec_sha256=spec.spec_sha256,
+        leaderboard_eligible=eligible, n_policy_faults=1, n_platform_faults=0,
+        outcome="policy_fault", protocol_fault=fault,
+        attempt_index=attempt.get("attempt_index", 0), retry_count=attempt.get("retry_count", 0),
+        request_sha256=attempt.get("request_sha256"),
+        platform_fault_attempts=attempt.get("platform_fault_attempts", 0),
+        scorecard={"value": 0.0, "status": "policy_fault"},
+        notes=["policy_fault_scored_without_physical_evidence"]
+        + (["hidden_source_unverified:pipeline-smoke"] if not spec.scene.hidden_source_verified else []),
+    )
+
+
+def judge(record: ep.EpisodeRecord, spec: Any, *, strict: bool = True,
+          attempt: dict[str, Any] | None = None) -> JudgeResult:
     """判一集。``strict`` 时 schema 错误直接抛，非 strict 只记 note（给诊断用）。"""
 
     from .scenes.catalog import SceneTask
 
+    attempt = attempt or {}
     if isinstance(spec, SceneTask):
         from .scenes.judge import judge_scene
 
-        return judge_scene(record, spec)
+        return judge_scene(record, spec, attempt=attempt)
+    if record.status == "policy_fault":
+        return _policy_fault_result(record, spec, attempt)
 
     errors = ep.validate_episode(record, spec)
     notes: list[str] = []
@@ -242,8 +314,12 @@ def judge(record: ep.EpisodeRecord, spec: Any, *, strict: bool = True) -> JudgeR
         rule_version=spec.rules.version,
         spec_sha256=spec.spec_sha256,
         leaderboard_eligible=eligible,
-        n_policy_faults=1 if record.status in ("policy_fault", "aborted") else 0,
+        n_policy_faults=1 if record.status == "aborted" else 0,
         n_platform_faults=1 if platform_fault else 0,
+        protocol_fault=None,
+        attempt_index=attempt.get("attempt_index", 0), retry_count=attempt.get("retry_count", 0),
+        request_sha256=attempt.get("request_sha256"),
+        platform_fault_attempts=attempt.get("platform_fault_attempts", 0),
         diagnostics=dx.build_diagnostics(context, outcome, metrics),
         scorecard=sc.scorecard(
             context, outcome, progress, quality, success=success, grade=grade, eligible=eligible,

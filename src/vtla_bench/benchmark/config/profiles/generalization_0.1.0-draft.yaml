@@ -1,0 +1,605 @@
+# VTLA-Bench 5-dimension OOD generalization profile (v0.2.0-draft)
+# Single source of truth for dimensions, scenarios, W4/S1-S7 catalog, and L1-L4 subtask funnel.
+generalization_schema: evolabs.vtla_bench.generalization.v0
+generalization_version: 0.2.0-draft
+suite: VTLA-Generalization-v1
+baseline_condition: id
+solvability_gate_min_success: 0.7
+min_id_success_rate: 0.2
+min_id_episodes: 3
+dimensions:
+  visual_appearance:
+    label: 视觉外观泛化
+    weight: 0.25
+    description: 球体颜色替换（G04 蓝/红）、同色背景伪装极限干扰（G04 白）、全局均匀补光强度偏移（G06a）及目标物体外观材质变换（S1–S7）
+  geometric_layout:
+    label: 空间与几何布局泛化
+    weight: 0.3
+    description: 双盒相邻带平移（ood.layout）、目标盒 90° 横放（G02a）、任意角度斜放（G03a 目标盒斜放 +30° / G03b 源盒斜放 +30°）、源盒远带外推（G07a）、盒内球位横向偏移（G07b）及 S1–S7 位姿外推
+  object_physics:
+    label: 物体几何与物理属性泛化
+    weight: 0.2
+    description: 物体尺寸与质量替换（G05 60mm/0.2kg 黄球，约 3.5 倍重）、任务球表面摩擦减半（G10a 静/动摩擦 ×0.5）以及脉冲/斜坡负载、螺纹预紧力、偏心质心、VBD 薄壳纸杯刚度与软球模量扰动（S1–S7）
+  sensor_perturbation:
+    label: 多模态传感扰动泛化
+    weight: 0.15
+    description: 目标球视觉模态消融/对相机透明（G01）、触觉传感器增益衰减、单指遮蔽与帧延迟（G10b gain×0.7 + thumb 置零 + 2 帧延迟）及跨场景触觉退化扰动（S1–S7）
+  semantic_grounding:
+    label: 指令与子任务语义泛化
+    weight: 0.1
+    description: 源盒与目标盒左右互换（G08）、异色干扰球抗混淆（G09 GreenTaskBall）、手内正交横轴重定向目标（S2-G1）、深白盒与目标盒左右角色互换（S7-G5）及多阶段子任务指令泛化
+scenarios:
+  id:
+    title: 分布内基线
+    scene_code: ID
+    dimension: baseline
+    evaluation_role: baseline
+    factor_group: baseline
+    core_suite: false
+    description: 分布内基线（与训练分布同口径，同种子配对基准）
+  ood.layout:
+    title: 两盒相邻带平移
+    scene_code: ood.layout
+    dimension: geometric_layout
+    evaluation_role: benchmark_denominator
+    factor_group: source_shift
+    core_suite: false
+    description: 两盒沿 x 平移到训练覆盖区之外的相邻带 X[0,+3] cm（与 G07a 同因子组去重）
+  ood.target_rot:
+    title: 目标盒横放 90°
+    scene_code: G02a
+    dimension: geometric_layout
+    evaluation_role: benchmark_denominator
+    factor_group: target_yaw
+    core_suite: true
+    description: 目标盒绕 z 转 90°（长边由沿 x 变为沿 y），检验放置阶段的视觉目标定位
+  ood.target_tilt:
+    title: 目标盒斜放 +30°
+    scene_code: G03a
+    dimension: geometric_layout
+    evaluation_role: benchmark_denominator
+    factor_group: target_yaw
+    core_suite: false
+    description: 目标盒绕 z 斜放 +30°（rotate_z_deg=120，OBB 正交局部系），与 G02a 同因子组去重
+  ood.source_tilt:
+    title: 源盒斜放 +30°
+    scene_code: G03b
+    dimension: geometric_layout
+    evaluation_role: closed_loop_probe
+    factor_group: source_yaw
+    core_suite: false
+    description: 源盒绕 z 斜放 +30°（rotate_z_deg=120），开环 −y 单线横扫与斜壁耦合，作为 VLA 闭环入盒/横扫探针
+  ood.far_band:
+    title: 源盒远带外推
+    scene_code: G07a
+    dimension: geometric_layout
+    evaluation_role: benchmark_denominator
+    factor_group: source_shift
+    core_suite: true
+    description: 源盒平移至 X[+3,+6] cm、Y[-5,+2] cm 远带外推区（source_shift 因子组代表）
+  ood.ball_blue:
+    title: 蓝色任务球
+    scene_code: G04-blue
+    dimension: visual_appearance
+    evaluation_role: benchmark_denominator
+    factor_group: ball_hue
+    core_suite: true
+    description: 球体表面漫反射颜色替换为蓝色 [0.10, 0.35, 0.90]（高对比异色泛化代表）
+  ood.ball_red:
+    title: 红色任务球
+    scene_code: G04-red
+    dimension: visual_appearance
+    evaluation_role: benchmark_denominator
+    factor_group: ball_hue
+    core_suite: false
+    description: 球体表面漫反射颜色替换为红色 [0.85, 0.15, 0.15]（与 G04-blue 同因子组去重）
+  ood.ball_white:
+    title: 白色同色伪装球
+    scene_code: G04-white
+    dimension: visual_appearance
+    evaluation_role: benchmark_denominator
+    factor_group: ball_camo
+    core_suite: true
+    description: 球体表面漫反射颜色替换为白色 [0.92, 0.92, 0.92]（与白盒底板同色伪装低对比极限干扰）
+  ood.box_swap:
+    title: 源盒与目标盒左右互换
+    scene_code: G08
+    dimension: semantic_grounding
+    evaluation_role: benchmark_denominator
+    factor_group: role_swap
+    core_suite: true
+    description: 源盒与目标盒在桌面 y 向左右互换（目标盒位于源盒 −y 侧），检验源/目标语义消歧与镜像搬运
+  ood.distractor_ball:
+    title: 绿色干扰球消歧
+    scene_code: G09
+    dimension: semantic_grounding
+    evaluation_role: benchmark_denominator
+    factor_group: distractor
+    core_suite: true
+    description: 源盒旁增放 60 mm 绿色干扰球（GreenTaskBall），检验“抓黄球而非绿球”的视觉指代消歧
+  ood.low_friction:
+    title: 球面摩擦减半
+    scene_code: G10a
+    dimension: object_physics
+    evaluation_role: benchmark_denominator
+    factor_group: surface_friction
+    core_suite: true
+    description: 任务球表面静/动摩擦系数 ×0.5（0.35 / 0.275），检验低摩擦接触下的防滑稳持能力
+  ood.ball_invisible:
+    title: 球对相机透明
+    scene_code: G01
+    dimension: sensor_perturbation
+    evaluation_role: benchmark_denominator
+    factor_group: modality_ablation
+    core_suite: true
+    description: 球对相机完全透明（ball_hidden_from_cameras=true，目标视觉模态消融），物理与触觉照常，检验视觉缺失下的纯触觉盲抓回退能力
+  ood.lighting_fill:
+    title: 全局补光强度偏移
+    scene_code: G06a
+    dimension: visual_appearance
+    evaluation_role: benchmark_denominator
+    factor_group: lighting_shift
+    core_suite: true
+    description: 全局均匀补光强度由 200 偏移至 0 / 600（chest_asset45_fill0 / fill600）
+  ood.tactile_perturb:
+    title: 触觉衰减与通道扰动
+    scene_code: G10b
+    dimension: sensor_perturbation
+    evaluation_role: benchmark_denominator
+    factor_group: tactile_degradation
+    core_suite: true
+    description: 触觉传感器退化扰动（gain_scale=0.7、thumb 通道置零、2 帧延迟），检验多模态冗余补偿
+  gen-G01-ball-invisible:
+    title: 球对相机透明
+    scene_code: G01
+    alias_of: ood.ball_invisible
+    dimension: sensor_perturbation
+    evaluation_role: benchmark_denominator
+    factor_group: modality_ablation
+    core_suite: false
+    description: 球对相机透明（评测 profile 兼容别名，对应 ood.ball_invisible）
+  gen-G06a-lighting-fill:
+    title: 全局补光强度偏移
+    scene_code: G06a
+    alias_of: ood.lighting_fill
+    dimension: visual_appearance
+    evaluation_role: benchmark_denominator
+    factor_group: lighting_shift
+    core_suite: false
+    description: 全局均匀补光强度偏移（评测 profile 兼容别名，对应 ood.lighting_fill）
+  gen-G08-box-swap:
+    title: 源盒与目标盒左右互换
+    scene_code: G08-profile
+    alias_of: ood.box_swap
+    dimension: semantic_grounding
+    evaluation_role: benchmark_denominator
+    factor_group: role_swap
+    core_suite: false
+    description: 评测侧 G08 源盒与目标盒左右互换 profile（兼容别名，对应 ood.box_swap）
+  gen-G09-distractor:
+    title: 绿色干扰球消歧
+    scene_code: G09-profile
+    alias_of: ood.distractor_ball
+    dimension: semantic_grounding
+    evaluation_role: benchmark_denominator
+    factor_group: distractor
+    core_suite: false
+    description: 评测侧 G09 异色干扰球 profile（兼容别名，对应 ood.distractor_ball）
+  gen-G10b-tactile-perturb:
+    title: 触觉衰减与通道扰动
+    scene_code: G10b
+    alias_of: ood.tactile_perturb
+    dimension: sensor_perturbation
+    evaluation_role: benchmark_denominator
+    factor_group: tactile_degradation
+    core_suite: false
+    description: 评测侧触觉传感器退化扰动（兼容别名，对应 ood.tactile_perturb）
+  ood.yellow_sixty:
+    title: 60mm 重黄球 (0.2kg)
+    scene_code: G05
+    dimension: object_physics
+    evaluation_role: closed_loop_probe
+    factor_group: size_mass_scale
+    core_suite: false
+    description: 换 60 mm / 0.2 kg 黄球（约 3.5 倍重，r=30 mm），作为 VLA 闭环自适应力控与重物防滑探针
+  ood.ball_offset_x:
+    title: 盒内球位横向偏移
+    scene_code: G07b
+    dimension: geometric_layout
+    evaluation_role: closed_loop_probe
+    factor_group: in_box_offset
+    core_suite: false
+    description: 球在源盒内沿 x 向偏移 ±2 cm（偏离单线横扫轨迹），作为 VLA 视觉定位闭环探针
+scene_ood_matrix:
+  yellow_ball_asset_random_v2:
+    visual_appearance: [ood.ball_blue, ood.ball_red, ood.ball_white, ood.lighting_fill]
+    geometric_layout: [ood.layout, ood.target_rot, ood.target_tilt, ood.far_band, ood.source_tilt, ood.ball_offset_x]
+    object_physics: [ood.low_friction, ood.yellow_sixty]
+    sensor_perturbation: [ood.ball_invisible, ood.tactile_perturb]
+    semantic_grounding: [ood.box_swap, ood.distractor_ball]
+  s1_grasp_slip_recovery:
+    visual_appearance: [ood.can_color]
+    geometric_layout: []
+    object_physics: [ood.mass_friction, ood.heavy_load, ood.slow_ramp_load]
+    sensor_perturbation: [ood.tactile_perturb]
+    semantic_grounding: []
+  s2_inhand_reorient:
+    visual_appearance: []
+    geometric_layout: []
+    object_physics: [ood.wide_prism_geometry, ood.heavy_slippery_prism]
+    sensor_perturbation: [ood.tactile_finger_dropout]
+    semantic_grounding: [ood.oblique_axis_goal]
+  s3_blind_insertion:
+    visual_appearance: []
+    geometric_layout: [ood.hole_far_offset, ood.board_pitch_tilt]
+    object_physics: [ood.tight_high_friction]
+    sensor_perturbation: [ood.tactile_shear_noise]
+    semantic_grounding: []
+  s4_bimanual_screw:
+    visual_appearance: []
+    geometric_layout: [ood.tilted_jar_pose]
+    object_physics: [ood.deep_preload_engagement, ood.low_friction_jar_body]
+    sensor_perturbation: [ood.left_stabilizer_tactile_drop]
+    semantic_grounding: []
+  s5_tactile_handover:
+    visual_appearance: []
+    geometric_layout: [ood.far_place_target]
+    object_physics: [ood.eccentric_heavy_carton, ood.low_friction_carton]
+    sensor_perturbation: [ood.receiver_tactile_attenuation]
+    semantic_grounding: []
+  s6_vbd_cup_stack:
+    visual_appearance: [ood.cup_visual_print]
+    geometric_layout: [ood.cup_far_separation]
+    object_physics: [ood.cup_soft_thin_wall]
+    sensor_perturbation: [ood.cup_tactile_attenuation]
+    semantic_grounding: []
+  s7_vbd_blind_ball_grasp:
+    visual_appearance: [ood.vbd_lighting_camo]
+    geometric_layout: [ood.vbd_deep_corner_box]
+    object_physics: [ood.vbd_soft_heavy_ball]
+    sensor_perturbation: [ood.vbd_tactile_dropout]
+    semantic_grounding: [ood.vbd_box_role_swap]
+scene_catalog:
+  w4_blind_grasp_yellow_ball:
+    task_id: yellow_ball_asset_random_v2
+    status: implemented
+    core_denominator_count: 10
+    probe_count: 3
+    redundant_variant_count: 3
+  s1_can_slip:
+    task_id: s1_grasp_slip_recovery
+    scene_id: s1_grasp_slip_recovery
+    status: planned
+    gate_note: 降摩擦 20% 等参数尚待握力上限探测冻结，且暂无专家 SR ≥ 70% 门禁证据，暂列 planned 不进入 FC 核心分母
+    ood_conditions:
+      ood.mass_friction:
+        title: 罐体摩擦降低 20%
+        scene_code: S1-G1
+        status: planned
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: surface_friction
+        core_suite: false
+        ood_spec: 'static_friction: 0.50 -> 0.40, dynamic_friction: 0.30 -> 0.24（摩擦系数相对 ID 0.50/0.30 降低 20%，待握力探测冻结）'
+      ood.heavy_load:
+        title: 突发重载荷 [2.5, 3.2]×
+        scene_code: S1-G2
+        status: planned
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: dynamic_impulse_load
+        core_suite: false
+        ood_spec: 'load_ratio: [1.5, 2.5] -> [2.5, 3.2]（离桌后突发下拉载荷倍率外推至 2.5–3.2× 罐重，待门禁验证后冻结）'
+      ood.slow_ramp_load:
+        title: 慢速蠕变载荷斜坡 (0.6s)
+        scene_code: S1-G3
+        status: planned
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: creep_slip_dynamics
+        core_suite: false
+        ood_spec: 'ramp_s: 0.05 -> 0.60 s（下拉载荷斜坡由瞬态 0.05 s 拉长至慢速蠕变 0.60 s，load_protocol 显式记录 ramp_s）'
+      ood.can_color:
+        title: 目标轻罐冷蓝外观
+        scene_code: S1-G4
+        status: planned
+        dimension: visual_appearance
+        evaluation_role: planned
+        factor_group: object_hue
+        core_suite: false
+        ood_spec: 'can_color_rgb: 覆写为冷色蓝 [0.15, 0.35, 0.85]（待门禁验证后冻结）'
+      ood.tactile_perturb:
+        title: 罐体止滑触觉退化
+        scene_code: S1-G5
+        status: planned
+        dimension: sensor_perturbation
+        evaluation_role: planned
+        factor_group: tactile_degradation
+        core_suite: false
+        ood_spec: 'gain_scale: 0.75, drop_fingers: [], delay_frames: 1（待门禁验证后冻结）'
+  s2_inhand_reorientation:
+    task_id: s2_inhand_reorient
+    scene_id: s2_inhand_reorient
+    status: planned_spec
+    return_target_asset_id: evolabs-parts-tray-200
+    ood_conditions:
+      ood.oblique_axis_goal:
+        title: 正交横轴 90° 翻转目标
+        scene_code: S2-G1
+        status: planned_spec
+        dimension: semantic_grounding
+        evaluation_role: planned
+        factor_group: reorient_goal
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：相对标称目标（绕手掌局部 +Z 轴旋转 90.0°），改为绕手掌正交横轴（X/Y）翻转 90.0° 目标姿态（经 symmetry_quaternions 折算后与初始姿态测地角保持 90.0°）
+      ood.wide_prism_geometry:
+        title: 宽截面六棱柱几何外推
+        scene_code: S2-G2
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: cross_section_geometry
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：六棱柱截面尺寸相对标称值（对边 70 mm × 长 100 mm）向更大对边宽度外推，检验手指换步力臂与接触包络外推
+      ood.heavy_slippery_prism:
+        title: 重载低摩擦六棱柱
+        scene_code: S2-G3
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: mass_friction_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：六棱柱质量相对标称值（0.30 kg）上调外推且表面摩擦相对标称值（0.7）下调外推，在 palm_drift_m ≤ 0.015 m 与 hold_s ≥ 1.5 s 规则下检验手内防滑力矩控制
+      ood.tactile_finger_dropout:
+        title: 手内多指触觉退化
+        scene_code: S2-G4
+        status: planned_spec
+        dimension: sensor_perturbation
+        evaluation_role: planned
+        factor_group: tactile_degradation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：手内重定向期间施加触觉退化（单指通道置零 + 增益衰减 + 帧延迟），检验多指步态协同的触觉冗余
+  s3_blind_peg_in_hole:
+    task_id: s3_blind_insertion
+    scene_id: s3_blind_insertion
+    status: planned_spec
+    socket_asset_id: evolabs-round-hole-16
+    taskboard_asset_id: evolabs-insertion-taskboard-240
+    ood_conditions:
+      ood.hole_far_offset:
+        title: 孔座大范围偏移外推
+        scene_code: S3-G1
+        status: planned_spec
+        dimension: geometric_layout
+        evaluation_role: planned
+        factor_group: hole_position_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：孔座 XY 偏移范围向更远偏移带外推；严格遵循抓起后全黑屏规则（delivered_black_rgb），检验抓起前视觉粗定位记忆与抓起后全黑屏下的大范围触觉搜孔
+      ood.board_pitch_tilt:
+        title: 插孔座静态俯仰微倾
+        scene_code: S3-G2
+        status: planned_spec
+        dimension: geometric_layout
+        evaluation_role: planned
+        factor_group: fixture_tilt
+        core_suite: false
+        ood_spec: 'planned_spec（待场景泛化门禁冻结）：插孔座相对水平姿态施加小角度静态俯仰倾斜（保持在 axis_tolerance_deg: 5.0° 与 fixture_rotation_deg: 5.0° 规则允许范围内），检验盲插阶段的柔顺倾角对齐'
+      ood.tight_high_friction:
+        title: 紧间隙高摩擦销孔
+        scene_code: S3-G3
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: clearance_friction_extrapolation
+        core_suite: false
+        ood_spec: 'planned_spec（待场景泛化门禁冻结）：销孔径向间隙相对标称值（0.25 mm）进一步收紧且摩擦系数相对标称值（0.5）上调外推，在 axial_force_limit_n: 30.0 N 与 lateral_force_limit_n:
+          15.0 N 上限下检验防卡滞（jam_s: 2.0 s）微调'
+      ood.tactile_shear_noise:
+        title: 盲插触觉衰减与延迟
+        scene_code: S3-G4
+        status: planned_spec
+        dimension: sensor_perturbation
+        evaluation_role: planned
+        factor_group: tactile_degradation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：盲插阶段施加触觉增益衰减与帧延迟，检验全黑屏搜孔对触觉信号退化的鲁棒性
+  s4_bimanual_screw:
+    task_id: s4_bimanual_screw
+    scene_id: s4_bimanual_screw
+    status: planned_spec
+    lid_asset_id: evolabs-screw-jar-lid-68
+    ood_conditions:
+      ood.deep_preload_engagement:
+        title: 深啮合高阻尼螺纹
+        scene_code: S4-G1
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: preload_engagement_extrapolation
+        core_suite: false
+        ood_spec: 'planned_spec（待场景泛化门禁冻结）：初始螺纹啮合圈数相对标称拧紧态（约 2.25 圈，螺距 4.2 mm）向更高阻尼与更深啮合外推（保持在 torque_limit_nm: 2.0 N·m 规则上限内），检验右手多周期换手旋拧与左手抗扭稳持'
+      ood.low_friction_jar_body:
+        title: 低摩擦瓶身防滑稳持
+        scene_code: S4-G2
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: base_slip_friction
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：Ø80×130 mm 圆柱广口瓶身外壁摩擦系数相对标称值（0.6）下调外推，在 base_drift_m ≤ 0.02 m 与 base_tilt_deg ≤ 8.0° 规则下检验左手稳持夹紧力调节
+      ood.tilted_jar_pose:
+        title: 广口瓶远端位姿外推
+        scene_code: S4-G3
+        status: planned_spec
+        dimension: geometric_layout
+        evaluation_role: planned
+        factor_group: pose_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：广口瓶初始桌面位置相对标称位姿向更远桌面位置外推，检验双臂协同可达性与对齐适应
+      ood.left_stabilizer_tactile_drop:
+        title: 左手稳持触觉退化
+        scene_code: S4-G4
+        status: planned_spec
+        dimension: sensor_perturbation
+        evaluation_role: planned
+        factor_group: tactile_degradation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：左手（稳持侧）施加触觉增益衰减与单指通道置零，检验双手旋拧抗滑移的触觉退化鲁棒性
+  s5_tactile_handover:
+    task_id: s5_tactile_handover
+    scene_id: s5_tactile_handover
+    status: planned_spec
+    ood_conditions:
+      ood.eccentric_heavy_carton:
+        title: 偏心质心重载纸盒
+        scene_code: S5-G1
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: com_mass_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：纸盒质量相对标称值（0.41 kg）向更重质量与偏心质心外推，在双掌交接重叠期（overlap_s ≥ 0.1 s）引入倾覆力矩
+      ood.receiver_tactile_attenuation:
+        title: 接收手触觉退化确认
+        scene_code: S5-G2
+        status: planned_spec
+        dimension: sensor_perturbation
+        evaluation_role: planned
+        factor_group: tactile_degradation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：接收手施加触觉增益衰减、单指通道置零与帧延迟，在双手同时稳持（overlap_s ≥ 0.1 s）约束下检验闭环交接确认机制
+      ood.low_friction_carton:
+        title: 低摩擦纸盒交接防滑
+        scene_code: S5-G3
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: surface_friction_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：纸盒表面摩擦系数相对标称值（0.6）下调外推，检验递出侧松手后接收手独立稳持期（hold_s ≥ 2.0 s）的防滑能力
+      ood.far_place_target:
+        title: 远端周转箱放置外推
+        scene_code: S5-G4
+        status: planned_spec
+        dimension: geometric_layout
+        evaluation_role: planned
+        factor_group: target_zone_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：接收侧放置目标 KLT 周转箱或交接点相对标称位姿向更远空间位置外推，检验交接与放置轨迹的空间外推及箱内静止（settle_s ≥ 2.0 s）
+  s6_vbd_cup_stack:
+    task_id: s6_vbd_cup_stack
+    scene_id: s6_vbd_cup_stack
+    status: planned_spec
+    ood_conditions:
+      ood.cup_soft_thin_wall:
+        title: 超软薄壁低摩擦纸杯
+        scene_code: S6-G1
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: shell_stiffness_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：VBD 薄壳纸杯侧壁弯曲刚度倍率（wall_stiffness_scale）与表面摩擦系数向更软更滑区间外推，在 [0.4 mm, 12.0 mm] 形变窗口与 20.0 N 握力上限下检验轻柔防瘪控力
+      ood.cup_far_separation:
+        title: 双杯大跨度位姿外推
+        scene_code: S6-G2
+        status: planned_spec
+        dimension: geometric_layout
+        evaluation_role: planned
+        factor_group: cup_pair_pose_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：纸杯 A 与底杯 B 的初始桌面间距向训练覆盖外推，在 base_drift_m ≤ 0.025 m 与 nest_xy_m ≤ 0.018 m 约束下检验长程对准与竖直柔顺套叠
+      ood.cup_visual_print:
+        title: 纸杯低对比外观纹理变换
+        scene_code: S6-G3
+        status: planned_spec
+        dimension: visual_appearance
+        evaluation_role: planned
+        factor_group: cup_surface_appearance
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：纸杯外壁漫反射色与光照对比度偏移，检验薄壁杯口边缘视觉对准鲁棒性
+      ood.cup_tactile_attenuation:
+        title: 薄壳套叠指腹触觉退化
+        scene_code: S6-G4
+        status: planned_spec
+        dimension: sensor_perturbation
+        evaluation_role: planned
+        factor_group: tactile_degradation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：右手 12×6 触觉阵列施加增益衰减与帧延迟，检验微弱接触力下的防捏瘪抓取与锥面落座感知
+  s7_vbd_blind_ball_grasp:
+    task_id: s7_vbd_blind_ball_grasp
+    scene_id: s7_vbd_blind_ball_grasp
+    status: planned_spec
+    ood_conditions:
+      ood.vbd_soft_heavy_ball:
+        title: 软模量重载弹性网球
+        scene_code: S7-G1
+        status: planned_spec
+        dimension: object_physics
+        evaluation_role: planned
+        factor_group: vbd_stiffness_mass_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：VBD 软网球弹性模量倍率（ball_stiffness_scale）下调且质量上调外推，在 [0.4 mm, 12.0 mm] 形变窗口内检验柔顺防过捏与提离防滑平衡
+      ood.vbd_deep_corner_box:
+        title: 深盒边角盲区与双盒位姿外推
+        scene_code: S7-G2
+        status: planned_spec
+        dimension: geometric_layout
+        evaluation_role: planned
+        factor_group: blind_box_pose_extrapolation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：软网球置于 12.5 cm 高壁白盒边角盲区且双盒桌面位置外推，检验大范围盲扫寻球与提离避障
+      ood.vbd_lighting_camo:
+        title: 深盒阴影与补光强度偏移
+        scene_code: S7-G3
+        status: planned_spec
+        dimension: visual_appearance
+        evaluation_role: planned
+        factor_group: box_lighting_appearance
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：全局补光强度与盒体外观对比度偏移，检验入盒定位与盲抓回退稳定性
+      ood.vbd_tactile_dropout:
+        title: 先触后动盲抓触觉退化
+        scene_code: S7-G4
+        status: planned_spec
+        dimension: sensor_perturbation
+        evaluation_role: planned
+        factor_group: tactile_degradation
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：右手 12×6 触觉阵列施加增益衰减、单指遮蔽与帧延迟，在严格先触后动（closed_before_touch）约束下检验触觉触发闭合鲁棒性
+      ood.vbd_box_role_swap:
+        title: 高壁白盒与低纸盒左右互换
+        scene_code: S7-G5
+        status: planned_spec
+        dimension: semantic_grounding
+        evaluation_role: planned
+        factor_group: role_swap
+        core_suite: false
+        ood_spec: planned_spec（待场景泛化门禁冻结）：高壁源白盒与低壁目标纸盒在桌面左右互换，检验源/目标容器语义消歧与镜像盲抓搬运
+subtask_funnel:
+  L1_approach:
+    label: 接近入盒 (S1 Approach)
+    checkers: [reach_inside]
+    milestones: [touch]
+    scene_stages: [reach_inside, grasp, stabilize, donor_hold]
+  L2a_touch:
+    label: 触球确认 (S2a Touch)
+    checkers: [touch]
+    milestones: [touch]
+    scene_stages: [touch, grasp, stabilize, donor_hold]
+  L2_grasp:
+    label: 笼住稳持 (S2 Grasp)
+    checkers: [caged, held]
+    milestones: [lift_clear]
+    scene_stages: [grasp, stabilize, donor_hold]
+  L3_lift:
+    label: 抬出盒口 (S3 Lift)
+    checkers: [lift_clear]
+    milestones: [lift_clear]
+    scene_stages: [lift, load, arrest, lift_hold, transport, reorient, aligned, inserted, turn, detach, overlap, receiver_hold, align, nest, lift_clear]
+  L4_place:
+    label: 放稳完成 (S4 Place)
+    checkers: [all_done]
+    milestones: [commit]
+    scene_stages: [place, seated, hold, release, settle]

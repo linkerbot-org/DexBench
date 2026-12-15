@@ -44,6 +44,14 @@ def test_only_alpha_tasks_are_release_ready() -> None:
             resolved.require_release_ready()
 
 
+def test_release_rule_candidate_only_removes_the_draft_marker() -> None:
+    draft = sp.load_rule_bundle("0.3.1-draft")
+    release = sp.load_rule_bundle("1.0.0-rc1")
+    assert release.data == {**draft.data, "rule_version": "1.0.0-rc1"}
+    catalog_entry = next(row for row in sp.rule_bundle_catalog() if row["version"] == "1.0.0-rc1")
+    assert catalog_entry["draft"] is False
+
+
 def test_alpha_tasks_are_board_a_only() -> None:
     assert {sp.load_resolved_task(t).task.board for t in ALPHA_TASKS} == {"A"}
 

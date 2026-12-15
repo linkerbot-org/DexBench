@@ -5,14 +5,44 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vtla-bench"
 version = "0.3.1"
-description = "VTLA-Bench: Bimanual Dexterous Visuo-Tactile-Language-Action Manipulation Benchmark (ROKAE AR5-08 + LinkerHand L20)"
+description = "VTLA-Bench: Bimanual Dexterous Visuo-Tactile-Language-Action Manipulation Benchmark (ROKAE AR5-08 + LinkerHand L20 & O6)"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
+authors = [
+  { name = "Pengfei Wang", email = "15794891013fly@gmail.com" },
+  { name = "EvoLabs Team" },
+]
+keywords = [
+  "robotics",
+  "dexterous-manipulation",
+  "tactile-sensing",
+  "vision-language-action",
+  "bimanual-manipulation",
+  "benchmark",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
   "numpy>=1.26",
   "pyyaml>=6.0",
 ]
+
+[project.urls]
+Homepage = "https://bench.luban.tech"
+Repository = "https://github.com/luban-arena/vtla-bench"
+Dataset = "https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset"
+Issues = "https://github.com/luban-arena/vtla-bench/issues"
+
+[project.scripts]
+vtla-bench = "vtla_bench.benchmark.__main__:main"
 
 [project.optional-dependencies]
 test = [

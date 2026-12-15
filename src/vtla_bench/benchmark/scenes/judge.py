@@ -40,6 +40,7 @@ def scene_verdict(payload):
         candidates = (
             violations[0].get("name") if violations else None,
             missing[0] if missing else None,
+            (payload.get("protocol_fault") or {}).get("reason"),
             payload.get("abort_reason"),
         )
         reason = next((item for item in candidates if item), None)
@@ -736,9 +737,10 @@ def scene_judge_hash(spec):
     return hashlib.sha256((JUDGE_VERSION + source_hash + spec.spec_sha256).encode()).hexdigest()
 
 
-def judge_scene(record, spec: SceneTask | None = None):
+def judge_scene(record, spec: SceneTask | None = None, *, attempt=None):
     spec = spec or load_scene_task(record.meta["task_id"])
     judge_hash = scene_judge_hash(spec)
+    attempt = attempt or {}
     result = {
         "report_schema": REPORT_SCHEMA,
         "episode_uuid": record.episode_uuid,
@@ -759,6 +761,10 @@ def judge_scene(record, spec: SceneTask | None = None):
             record.manifest.get("evaluation", {}).get("condition_id", "unspecified")
         ),
         "instance_id": record.manifest.get("evaluation", {}).get("instance_id"),
+        "attempt_index": attempt.get("attempt_index", 0),
+        "retry_count": attempt.get("retry_count", 0),
+        "request_sha256": attempt.get("request_sha256"),
+        "platform_fault_attempts": attempt.get("platform_fault_attempts", 0),
         "leaderboard_eligible": False,
         "score": scorecard(spec, {"outcome": "insufficient_evidence"}),
         "safety_status": "unverified",
@@ -773,6 +779,20 @@ def judge_scene(record, spec: SceneTask | None = None):
             "teleop_not_model_result",
         ],
     }
+    # 模型已经违反协议时，当集失败先于证据完整性判断；否则缺失的触觉/真值会把 policy_fault
+    # 错记成 insufficient_evidence 并移出分母。原始归因来自录制事件，不由 judge 重新推断。
+    if record.status == "policy_fault":
+        fault = next(
+            (
+                event.get("fault")
+                for event in reversed(record.events)
+                if event.get("name") == "policy_fault" and isinstance(event.get("fault"), dict)
+            ),
+            None,
+        )
+        result.update(outcome="policy_fault", success=False, protocol_fault=fault)
+        result["score"] = scorecard(spec, result)
+        return SceneResult(result)
     try:
         errors = validate_episode(record)
         if errors:
@@ -871,8 +891,6 @@ def judge_scene(record, spec: SceneTask | None = None):
         }
         if any(v["name"] in safety_limits for v in e.violations):
             result["safety_status"] = "violated"
-    elif record.status == "policy_fault":
-        result.update(outcome="policy_fault")
     elif record.meta.get("abort_reason") in ("user_stop", "stop_requested", "max_control_steps"):
         result.update(outcome="stopped")
     elif e.missing:
@@ -896,6 +914,8 @@ _SAFETY_LIMIT_VIOLATIONS = frozenset({
 
 def scorecard(spec, result):
     """``60·S + 30·P + 10·S·Q``；违规强制 ``S=0``（拿不到 60 分成功分与 10 分质量分），但按折扣保留已完成阶段进度分 ``30·P`` 以区分模型能力。"""
+    if result["outcome"] == "policy_fault":
+        return {"value": 0.0, "status": "policy_fault", "S": 0, "P": 0.0, "Q": None, "terms": {}}
     if result["outcome"] not in ("passed", "failed"):
         return {"value": None, "status": "unscored", "S": None, "P": None, "Q": None, "terms": {}}
     weights = spec.data["stage_weights"]

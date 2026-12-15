@@ -10,7 +10,7 @@ from statistics import median
 from ..aggregate import delta_paired, wilson_ci
 from .judge import REPORT_SCHEMA
 
-JUDGED = ("passed", "failed")
+JUDGED = ("passed", "failed", "policy_fault")
 
 
 def read_scene_reports(root, judge_hash=None):
@@ -58,16 +58,28 @@ def _group(values):
             if _number(value):
                 metrics[name].append(float(value))
     scores = [
-        (row.get("score") or {}).get("value")
-        for row in judged
+        float((row.get("score") or {}).get("value"))
         if _number((row.get("score") or {}).get("value"))
+        else 0.0
+        for row in judged
+        if _number((row.get("score") or {}).get("value")) or row["outcome"] == "policy_fault"
     ]
     evaluated = len(judged)
+    platform_attempts = sum(
+        max(int(row.get("platform_fault_attempts", 0)), int(row["outcome"] == "platform_fault"))
+        for row in values
+    )
     return {
         "recorded": len(values),
         "evaluated": evaluated,
         "outcomes": dict(counts),
         "successes": counts["passed"],
+        "n_policy_faults": counts["policy_fault"],
+        "n_platform_faults": counts["platform_fault"],
+        "n_insufficient_evidence": counts["insufficient_evidence"],
+        "retry_count": sum(int(row.get("retry_count", 0)) for row in values),
+        "platform_fault_attempts": platform_attempts,
+        "platform_fault_rate": counts["platform_fault"] / len(values) if values else None,
         "success_rate": counts["passed"] / evaluated if evaluated else None,
         "success_ci95": _interval(counts["passed"], evaluated),
         "score_mean": sum(scores) / len(scores) if scores else None,
@@ -210,9 +222,28 @@ def summarize(rows):
         )
         identity = row["episode_uuid"]
         previous = groups[key].get(identity)
-        # verdict is derived; reports written before it existed are still the same ruling.
-        if previous is not None and _ruling(previous) != _ruling(row):
-            raise ValueError(f"conflicting_scene_report:{identity}")
+        attempt = row.get("attempt_index", 0)
+        if (
+            type(attempt) is not int
+            or attempt < 0
+            or type(row.get("retry_count", 0)) is not int
+            or row.get("retry_count", 0) != attempt
+        ):
+            raise ValueError(f"invalid_scene_attempt:{identity}")
+        if previous is not None:
+            previous_attempt = previous.get("attempt_index", 0)
+            if (
+                previous.get("request_sha256")
+                and row.get("request_sha256")
+                and previous["request_sha256"] != row["request_sha256"]
+            ):
+                raise ValueError(f"conflicting_scene_request:{identity}")
+            if attempt < previous_attempt:
+                continue
+            if attempt == previous_attempt:
+                if _ruling(previous) != _ruling(row):
+                    raise ValueError(f"conflicting_scene_report:{identity}")
+                continue
         groups[key][identity] = row
     result = []
     for (task, judge, controller, controller_id, condition_id), by_id in sorted(groups.items()):

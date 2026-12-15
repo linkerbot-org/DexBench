@@ -141,17 +141,61 @@ def _progress(directory: pathlib.Path, row: dict | None, path: pathlib.Path | No
     print("JUDGE " + json.dumps(payload, ensure_ascii=False), flush=True)
 
 
+def _check_submission_suite(
+    directory: pathlib.Path,
+    meta: dict,
+    args: argparse.Namespace,
+    *,
+    attempt: dict | None = None,
+) -> None:
+    from .submission import (
+        SubmissionError,
+        find_submission_manifest,
+        load_submission_manifest,
+        require_suite_version,
+    )
+
+    manifest_path = find_submission_manifest(
+        directory, getattr(args, "submission_manifest", None)
+    )
+    if manifest_path is None and getattr(args, "attempt_metadata", None):
+        for candidate in (
+            args.attempt_metadata.parent / "submission.json",
+            args.attempt_metadata.parent / "result" / "submission.json",
+        ):
+            if candidate.is_file():
+                manifest_path = candidate
+                break
+    if manifest_path is not None:
+        manifest = load_submission_manifest(manifest_path)
+        require_suite_version(meta, manifest)
+        if (
+            attempt is not None
+            and attempt.get("request_sha256") is not None
+            and attempt["request_sha256"] != manifest["request_sha256"]
+        ):
+            raise SubmissionError(
+                f"request_sha256_mismatch:{meta.get('episode_uuid', 'unknown')}"
+            )
+
+
 def _cmd_judge(args: argparse.Namespace) -> int:
     directories = _discover(args.episode)
     if not directories:
         return 1
     reports_dir = getattr(args, "reports_dir", None)
+    attempt = None
+    if getattr(args, "attempt_metadata", None):
+        attempt = json.loads(args.attempt_metadata.read_text(encoding="utf-8"))
+        if not isinstance(attempt, dict):
+            raise ValueError("attempt_metadata_must_be_an_object")
     exit_code = 0
     for directory in directories:
         try:
             record = ep.load_episode(directory)
+            _check_submission_suite(directory, record.meta, args, attempt=attempt)
             spec = _resolve(_task_id_for(directory, args.task), args.runtime, args.rules)
-            result = judge_episode(record, spec, strict=not args.lenient)
+            result = judge_episode(record, spec, strict=not args.lenient, attempt=attempt)
             path = rp.write_report(rp.report_base(directory, reports_dir), result)
         except _EPISODE_ERRORS as error:
             print(f"FAIL {directory.name}: {error}")
@@ -227,13 +271,23 @@ def _cmd_aggregate(args: argparse.Namespace) -> int:
         return 1
 
     board_of_task: dict[str, str] = {}
+    from .design_catalog import TASK_ALIASES
+
     for task_id in {str(row["task_id"]) for row in reports}:
-        board_of_task[task_id] = sp.load_task_spec(sp.TASK_DIR / f"{task_id}.yaml").board
+        task_path = sp.TASK_DIR / f"{task_id}.yaml"
+        if not task_path.is_file() and task_id in TASK_ALIASES:
+            task_path = sp.TASK_DIR / f"{TASK_ALIASES[task_id]}.yaml"
+        board_of_task[task_id] = sp.load_task_spec(task_path).board if task_path.is_file() else "A"
 
     summary = aggregate_run(reports, suite=args.suite, board_of_task=board_of_task)
     caveats = rp.collect_caveats(reports)
     (root / "leaderboard.json").write_text(
-        json.dumps(rp.leaderboard_json(summary, caveats=caveats), ensure_ascii=False, indent=2)
+        json.dumps(
+            rp.leaderboard_json(summary, caveats=caveats),
+            ensure_ascii=False,
+            indent=2,
+            allow_nan=False,
+        )
         + "\n",
         encoding="utf-8",
     )
@@ -257,11 +311,12 @@ def _cmd_leaderboard(args: argparse.Namespace) -> int:
             judge_hash=args.judge_hash,
             suite=args.suite,
             reports_dir=args.reports_dir,
+            suite_version=args.suite_version,
         )
+        json_path, md_path = lb.write_leaderboard(board, args.out)
     except lb.LeaderboardError as error:
         print(f"ERROR {error}", file=sys.stderr)
         return 1
-    json_path, md_path = lb.write_leaderboard(board, args.out)
     print(lb.summary_markdown(board))
     print(f"-> {json_path}\n-> {md_path}", file=sys.stderr)
     return 0
@@ -383,6 +438,16 @@ def build_parser() -> argparse.ArgumentParser:
         type=pathlib.Path,
         help="报告写到这里而不是写回 episode：<DIR>/<episode 目录名>-<路径哈希>/reports/<judge_hash>.json",
     )
+    reports.add_argument(
+        "--attempt-metadata",
+        type=pathlib.Path,
+        help="最终 attempt 的 JSON：attempt_index/retry_count/request_sha256/platform_fault_attempts",
+    )
+    reports.add_argument(
+        "--submission-manifest",
+        type=pathlib.Path,
+        help="平台只读 submission.json；核对 episode suite_version，不回写身份",
+    )
 
     p = sub.add_parser(
         "judge",
@@ -442,6 +507,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--reports-dir", type=pathlib.Path, help="判分时用了 --reports-dir，就从同一目录读报告"
     )
     p.add_argument("--suite", default="O6-BBT")
+    p.add_argument(
+        "--suite-version",
+        help="只出指定套件版本的榜；缺省选择当前 ISO 周，旧周输出为只读归档",
+    )
     p.set_defaults(func=_cmd_leaderboard)
 
     p = sub.add_parser("synth", parents=[common], help="生成合成 episode")
@@ -471,7 +540,70 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", help="输出 JSON 路径；省略则打到 stdout")
     p.set_defaults(func=_cmd_perturb)
 
+    p = sub.add_parser(
+        "generalization",
+        aliases=["generalization-summary"],
+        help="汇总五维泛化能力得分（可解分母 vs 闭环探针）与 L1–L4 子任务阶段漏斗",
+    )
+    p.add_argument("target", nargs="?", help="gate_report.json 文件路径，或包含各分布子目录的根目录")
+    p.add_argument(
+        "--gate-report",
+        dest="gate_report",
+        help="gate_report.json 文件路径（与位置参数 target 等价）",
+    )
+    p.add_argument("--judge-hash", help="当 target 为 episode 根目录时指定 judge_hash")
+    p.add_argument(
+        "--strict-coverage",
+        action="store_true",
+        help="缺失分母条件时直接报错退出（Fail-Closed）",
+    )
+    p.add_argument("--out-json", help="输出泛化汇总 JSON 路径")
+    p.add_argument("--out-md", help="输出泛化汇总 Markdown 路径")
+    p.set_defaults(func=_cmd_generalization)
+
     return parser
+
+
+def _cmd_generalization(args: argparse.Namespace) -> int:
+    from . import generalization as gn
+
+    raw_target = getattr(args, "gate_report", None) or args.target
+    if not raw_target:
+        print("ERROR generalization_summary_target_missing", file=sys.stderr)
+        return 1
+    strict = bool(getattr(args, "strict_coverage", False))
+    target = pathlib.Path(raw_target)
+    try:
+        if target.is_file():
+            gate_doc = json.loads(target.read_text(encoding="utf-8"))
+            summary = gn.summarize_gate_report(
+                gate_doc, gate_dir=target.parent, judge_hash=args.judge_hash, strict_coverage=strict
+            )
+        elif (target / "gate_report.json").is_file():
+            gate_doc = json.loads((target / "gate_report.json").read_text(encoding="utf-8"))
+            summary = gn.summarize_gate_report(
+                gate_doc, gate_dir=target, judge_hash=args.judge_hash, strict_coverage=strict
+            )
+        else:
+            if not target.is_dir():
+                raise gn.GeneralizationError(f"generalization_target_not_found:{target}")
+            runs: dict[str, list[dict]] = {}
+            for sub_dir in sorted(p for p in target.iterdir() if p.is_dir()):
+                reps = gn.load_condition_reports(sub_dir, judge_hash=args.judge_hash)
+                if reps:
+                    runs[sub_dir.name] = reps
+            summary = gn.summarize_generalization_runs(runs, strict_coverage=strict)
+    except gn.GeneralizationError as error:
+        print(f"ERROR {error}", file=sys.stderr)
+        return 1
+    text_json = json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    text_md = gn.generalization_markdown(summary)
+    if args.out_json:
+        pathlib.Path(args.out_json).write_text(text_json, encoding="utf-8")
+    if args.out_md:
+        pathlib.Path(args.out_md).write_text(text_md, encoding="utf-8")
+    print(text_md, end="")
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

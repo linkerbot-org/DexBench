@@ -53,6 +53,20 @@ KNOWN_CHECKERS = (
 #: 计入保留进度的里程碑及其顺序（权重在 rules 里）。
 MILESTONES = ("touch", "lift_clear", "above_target", "release_in", "settled_in", "commit")
 
+#: W4 黄球随机布局任务的同源评测别名映射（供严格契约校验、CLI 与目录单源共享）。
+W4_CANONICAL_TASK_ID = "yellow_ball_asset_random_v2"
+W4_TASK_ALIASES = (
+    "yellow_ball_asset_random_v2_rc1",
+    "yellow_ball_ballrand_y_v1_visible_gen",
+)
+TASK_ALIASES: dict[str, str] = {alias_id: W4_CANONICAL_TASK_ID for alias_id in W4_TASK_ALIASES}
+
+
+def canonical_bbt_task_id(task_id: Any) -> Any:
+    if not isinstance(task_id, str):
+        return task_id
+    return TASK_ALIASES.get(task_id, task_id)
+
 
 class SpecError(RuntimeError):
     """任务规格或 profile 不合法。"""
@@ -351,7 +365,21 @@ def load_scene_profile(profile_id: str, profiles_dir: pathlib.Path | None = None
 def load_task_spec(path: pathlib.Path | str) -> TaskSpec:
     """读一份任务 YAML。只做结构与词表校验，不解析 profile。"""
 
-    path = pathlib.Path(path)
+    raw = str(path)
+    candidate = pathlib.Path(path)
+    if not candidate.is_file():
+        if not candidate.suffix and "/" not in raw and "\\" not in raw:
+            canonical_id = str(canonical_bbt_task_id(raw))
+            alt = TASK_DIR / f"{canonical_id}.yaml"
+            if alt.is_file():
+                candidate = alt
+        elif candidate.suffix in (".yaml", ".yml"):
+            canonical_stem = str(canonical_bbt_task_id(candidate.stem))
+            if canonical_stem != candidate.stem:
+                alt = candidate.with_name(f"{canonical_stem}{candidate.suffix}")
+                if alt.is_file():
+                    candidate = alt
+    path = candidate
     data = _load_yaml(path)
     _require_schema(data, "task_schema", TASK_SCHEMA, path)
 
@@ -488,8 +516,13 @@ def load_resolved_task(
     runtime_override: str | None = None,
 ) -> ResolvedTaskSpec:
     directory = tasks_dir or TASK_DIR
+    target_path = directory / f"{task_id}.yaml"
+    if not target_path.is_file():
+        canonical_id = str(canonical_bbt_task_id(task_id))
+        if canonical_id != task_id:
+            target_path = directory / f"{canonical_id}.yaml"
     return resolve_profiles(
-        load_task_spec(directory / f"{task_id}.yaml"),
+        load_task_spec(target_path),
         profiles_dir,
         runtime_override=runtime_override,
     )

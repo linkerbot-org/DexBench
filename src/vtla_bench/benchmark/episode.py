@@ -20,6 +20,8 @@ from typing import Any
 
 import numpy as np
 
+from . import spec as sp
+
 EPISODE_SCHEMA = "evolabs.vtla_bench.episode.v0"
 SCENE_MANIFEST_SCHEMA = "evolabs.vtla_bench.scene_manifest.v0"
 
@@ -618,8 +620,9 @@ def _validate_against_spec(record: EpisodeRecord, spec: Any) -> list[str]:
         if stride.size != 1 or int(stride[0]) != spec.runtime.control_decimation:
             errors.append(f"act_stride_mismatch:{stride.tolist()}")
 
-    if record.meta.get("task_id") != spec.task.task_id:
-        errors.append(f"meta_task_mismatch:{record.meta.get('task_id')}:{spec.task.task_id}")
+    meta_task_id = record.meta.get("task_id")
+    if sp.canonical_bbt_task_id(meta_task_id) != sp.canonical_bbt_task_id(spec.task.task_id):
+        errors.append(f"meta_task_mismatch:{meta_task_id}:{spec.task.task_id}")
 
     manifest_objects = record.manifest.get("objects", {})
     if len(manifest_objects) < spec.task.required_objects:

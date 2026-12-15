@@ -69,6 +69,8 @@ def load_reports(
             payload = json.loads(path.read_text(encoding="utf-8"))
             if payload.get("report_schema") != REPORT_SCHEMA:
                 continue
+            if judge_hash is not None and payload.get("judge_hash", path.stem) != judge_hash:
+                continue
             rows.append(payload)
     return rows
 
@@ -87,17 +89,17 @@ def _fmt(value: Any, digits: int = 3) -> str:
     if value is None:
         return "n/a"
     if isinstance(value, float):
-        if math.isnan(value):
+        if not math.isfinite(value):
             return "n/a"
         return f"{value:.{digits}f}"
     return str(value)
 
 
-def _fmt_ci(interval: Sequence[float] | None, digits: int = 3) -> str:
+def _fmt_ci(interval: Sequence[float | None] | None, digits: int = 3) -> str:
     if not interval or len(interval) != 2:
         return "n/a"
     lo, hi = interval
-    if math.isnan(lo) or math.isnan(hi):
+    if lo is None or hi is None or not math.isfinite(lo) or not math.isfinite(hi):
         return "n/a"
     return f"[{lo:.{digits}f}, {hi:.{digits}f}]"
 
@@ -111,6 +113,11 @@ def summary_markdown(summary: RunSummary, *, caveats: Sequence[str] = ()) -> str
     lines.append(
         f"规则包 `{summary.rule_version}` · judge `{summary.judge_hash}` · "
         f"共 {summary.n_episodes} 集，其中 {summary.n_diagnostic} 集只进诊断板。"
+    )
+    lines.append(
+        f"模型故障 {summary.n_policy_faults} · 最终平台故障 {summary.n_platform_faults} · "
+        f"证据不足 {summary.n_insufficient_evidence} · 重跑 {summary.retry_count} · "
+        f"平台故障 attempts {summary.platform_fault_attempts}（后三类故障/重跑审计不进入成绩分母）。"
     )
     lines.append("")
 
