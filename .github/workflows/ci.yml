@@ -18,6 +18,7 @@ jobs:
         run: |
           pip install -e ".[test,protocol]"
           pip install -e "./tools/vtla-policy-check"
+          pip install pillow av
       - name: Syntax check starter and baselines
         run: |
           python3 -m py_compile \
