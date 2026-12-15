@@ -77,3 +77,12 @@ def test_network_label_modes(raw, expected):
     if raw is not None:
         document["Config"]["Labels"]["org.evolabs.vtla.network"] = raw
     assert validate_image(document, RIGHT)["network_mode"] == expected
+
+
+def test_multi_contract_embodiment_allowlist():
+    document = image_document()
+    document["Config"]["Labels"]["org.evolabs.vtla.embodiment"] = "ar508_o6_bimanual.v1"
+    res = validate_image(
+        document, ("ar508_l20_bimanual.v1", "ar508_o6_bimanual.v1")
+    )
+    assert res["embodiment"] == "ar508_o6_bimanual.v1"

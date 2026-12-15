@@ -15,12 +15,12 @@ This directory contains the full training and Luban Arena inference server code 
 
 ## 1. Download & Verify the Official Dataset (L20 46-DoF & O6 26-DoF Cohorts, 350 + 350 = 700 Episodes)
 
-The ModelScope dataset repository `luban-arena/vtla-bench-dataset` (`v0.3-beta`, featuring the S7 P2 real-physics 90-bristle blind mystery-box curtain and subtask `stages.json` annotations) provides two 350-episode (`S1–S7`, 50 demos/task) cohorts:
+The ModelScope dataset repository `luban-arena/vtla-bench-dataset` (`v0.3.1-beta`, featuring the zero-clipping S7 P2 real-physics 90-bristle blind mystery-box curtain and subtask `stages.json` annotations) provides two 350-episode (`S1–S7`, 50 demos/task) cohorts:
 
 ```bash
 pip install -U modelscope
 
-# Cohort A: LinkerHand L20 Bimanual · 46-DoF (v0.3-beta, 29.95 GiB, 5×12×6 tactile, 720 bilateral taxels)
+# Cohort A: LinkerHand L20 Bimanual · 46-DoF (v0.3.1-beta, 31.57 GiB, 5×12×6 tactile, 720 bilateral taxels)
 modelscope download --dataset luban-arena/vtla-bench-dataset \
   --exclude "o6/*" --local_dir ./vtla_data
 # Unzip S1–S7 archives under ./vtla_data/, then verify layout:

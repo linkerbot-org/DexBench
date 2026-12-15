@@ -624,13 +624,17 @@ def build_metadata(model: SmolVLAArenaModel, model_name: str, model_version: str
     ]
     if model.use_tactile:
         obs_keys.extend(["observation.tactile.left", "observation.tactile.right"])
+    image_resize = os.environ.get(
+        "IMAGE_RESIZE",
+        "stretch" if model.embodiment == "ar508_o6_bimanual.v1" else "letterbox",
+    )
     return {
         "schema": "evolabs.vtla.policy.v1",
         "embodiment": model.embodiment,
         "observation_keys": obs_keys,
         "image_layout": "HWC",
         "image_size": [model.image_size, model.image_size],
-        "image_resize": "letterbox",
+        "image_resize": image_resize,
         "action_horizon": int(action_horizon),
         "model_name": model_name,
         "model_version": model_version,

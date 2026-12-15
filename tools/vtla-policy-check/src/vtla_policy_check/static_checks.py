@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import math
 
 from .limits import MAX_IMAGE_BYTES
@@ -48,7 +49,7 @@ def _network_mode(labels):
     return val
 
 
-def validate_image(document, contract_id):
+def validate_image(document, contract_id: str | Sequence[str]):
     """校验 ``docker image inspect`` 的单条 JSON；输入不可信，缺字段一律 fail closed。"""
     try:
         config = document["Config"]
@@ -69,9 +70,12 @@ def validate_image(document, contract_id):
         raise _static_fault("image_inspect_invalid", "Labels")
     if labels.get(LABEL_PREFIX + "protocol") != "1":
         raise _static_fault("image_protocol_label_missing")
-    if labels.get(LABEL_PREFIX + "embodiment") != contract_id:
-        raise _static_fault("image_embodiment_mismatch",
-                            labels.get(LABEL_PREFIX + "embodiment"))
+    allowed_contracts = (
+        (contract_id,) if isinstance(contract_id, str) else tuple(contract_id)
+    )
+    embodiment = labels.get(LABEL_PREFIX + "embodiment")
+    if embodiment not in allowed_contracts:
+        raise _static_fault("image_embodiment_mismatch", embodiment)
     if user in ("", "0", "root", "0:0", "root:root"):
         raise _static_fault("image_user_required", user)
     if not entrypoint and not cmd:
@@ -83,6 +87,7 @@ def validate_image(document, contract_id):
         "repo_digests": document.get("RepoDigests") or [],
         "size_bytes": size,
         "user": user,
+        "embodiment": embodiment,
         "gpu_count": gpu_count,
         "gpu_memory_gb": gpu_memory,
         "network_mode": network_mode,

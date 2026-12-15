@@ -45,21 +45,26 @@ Each episode is scored on `[0, 100]`:
 
 All official baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with matched architectures and regularization for Vision vs. Vision+Touch ablations. Live scores are tracked at https://bench.luban.tech.
 
-### Active Suite: `l20-bimanual-v1.1-hidden@2026-12` (True Blind-Grasp S7 P2 Physics Curtain)
+### Active Unified Multi-Hand Suite: `l20-bimanual-v1.1-hidden@2026-12` (`L20 · 46-DoF` & `O6 · 26-DoF`)
 
-`v1.1` upgrades `S7` from an open-top bin to a **90-bristle dynamic spring-hinge silicone mystery-box curtain** (`Newton 1.5.1 SolverVBD`, audited `<= 0.05%` pre-lift ball RGB visibility across all 3 cameras while keeping `judge_hash = 9b843cc44fdd0726` unchanged):
+`v1.1` unifies **LinkerHand L20 (`ar508_l20_bimanual.v1`, 46-DoF)** and **LinkerHand O6 (`ar508_o6_bimanual.v1`, 26-DoF)** evaluation under a single active suite, adds dynamic target-can binding on `S1`, and upgrades `S7` to a **zero-clipping 90-bristle dynamic spring-hinge silicone mystery-box curtain** (`Newton 1.5.1 SolverVBD`, audited `<= 0.024%` pre-lift ball RGB visibility across all 3 cameras while keeping `judge_hash = 9b843cc44fdd0726` unchanged):
 
-| Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| *Scripted Oracle Ref* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
-| **ACT-Touch** | Vision + Proprio + Tactile | **13.698** | **4.05** | 1.20 | 0.45 | **1.80** | **61.76** | 1.50 | 25.13 |
-| **SmolVLA-Vision** | Vision + Proprio | **6.924** | 0.00 | **2.70** | 0.00 | 0.23 | 0.00 | **3.67** | **41.87** |
-| **ACT-Vision** | Vision + Proprio | **5.721** | 0.90 | 2.10 | **1.35** | **1.80** | 1.35 | 3.45 | 29.10 |
-| **SmolVLA-Touch** | Vision + Proprio + Tactile | **2.282** | 0.00 | 1.20 | 0.00 | **2.02** | 0.45 | 1.50 | 10.80 |
-| **DiffPol-Touch** | Vision + Proprio + Tactile | **0.804** | 0.00 | 0.00 | 0.00 | **0.90** | 0.00 | **2.02** | **2.70** |
-| **DiffPol-Vision** | Vision + Proprio | **0.611** | 0.00 | 0.00 | 0.00 | 0.45 | 0.00 | 1.43 | 2.40 |
+| Model | Embodiment | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| *Scripted Oracle Ref* | *L20 / O6* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
+| **ACT-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **6.317** | 1.95 | 0.90 | **0.90** | **4.12** | **26.14** | **6.15** | **4.05** |
+| **ACT-Vision** | O6 (`26-DoF`) | Vision + Proprio | **4.039** | **2.17** | **1.80** | **1.80** | 1.35 | **3.90** | 2.25 | **15.00** |
+| **ACT-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **3.954** | 1.57 | **1.80** | **1.80** | **1.57** | 1.27 | **4.65** | **15.00** |
+| **DiffPol-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **2.936** | **0.60** | **1.20** | 0.45 | 0.23 | **0.82** | 2.25 | **15.00** |
+| **SmolVLA-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **2.646** | 1.12 | **1.80** | 0.90 | 0.90 | 1.27 | **4.65** | 7.88 |
+| **DiffPol-Vision** | O6 (`26-DoF`) | Vision + Proprio | **2.368** | 0.00 | **1.20** | **0.90** | **1.12** | 0.45 | **2.55** | 10.35 |
+| **ACT-Vision** | L20 (`46-DoF`) | Vision + Proprio | **1.982** | **3.30** | 1.50 | **0.90** | 0.45 | 1.20 | 3.00 | 3.52 |
+| **SmolVLA-Vision** | L20 (`46-DoF`) | Vision + Proprio | **1.414** | 1.50 | **1.80** | 0.45 | 0.00 | 1.05 | 1.95 | 3.15 |
+| **SmolVLA-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.836** | 0.00 | 0.60 | 0.00 | 1.35 | 0.45 | 0.45 | 3.00 |
+| **DiffPol-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.686** | 0.00 | 0.00 | 0.00 | **0.45** | 0.00 | **1.35** | **3.00** |
+| **DiffPol-Vision** | L20 (`46-DoF`) | Vision + Proprio | **0.579** | 0.30 | 0.90 | 0.00 | 0.00 | 0.00 | 0.00 | 2.85 |
 
-### Archived `v1.0` Suite: `l20-bimanual-v1-hidden@2026-11` (`3×2` Matrix + `π0.5`)
+### Archived `v1.0` Suite: `l20-bimanual-v1-hidden@2026-11` (`3×2` Matrix)
 
 | Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -68,13 +73,12 @@ All official baselines are trained strictly offline on the public 350-episode da
 | **ACT-Touch** | Vision + Proprio + Tactile | **9.338** | **3.08** | **1.80** | 0.90 | **0.90** | **25.31** | **6.15** | 27.23 |
 | **SmolVLA-Touch** | Vision + Proprio + Tactile | **1.575** | **0.90** | **1.50** | 0.00 | 0.68 | **0.60** | 1.35 | **6.00** |
 | **SmolVLA-Vision** | Vision + Proprio | **1.543** | 0.00 | 0.60 | 0.00 | **1.12** | 0.00 | **5.33** | 3.75 |
-| **π0.5 (`pi0.5-wo-subtasks-1203`)** | Vision + Proprio | **0.868** | 0.00 | 0.60 | 0.00 | 2.02 | 0.23 | 0.23 | 3.00 |
 | **DiffPol-Touch** | Vision + Proprio + Tactile | **0.857** | 0.00 | 0.00 | **0.45** | 0.00 | 0.00 | **2.25** | 3.30 |
 | **DiffPol-Vision** | Vision + Proprio | **0.836** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | **2.25** | **3.60** |
 
 > **Key Takeaways & Arena Telemetry**:
-> - Once visual ball localization shortcuts in `S7` are physically occluded by the `v1.1` P2 spring-bristle mystery-box curtain (`l20-bimanual-v1.1-hidden@2026-12`), **`ACT-Touch` (`13.698`) outperforms `ACT-Vision` (`5.721`) by +139% overall** (driven by `S5: 61.76 vs. 1.35` and `S1: 4.05 vs. 0.90`, while `ACT-Vision` on `S7` drops from `60.07` to `29.10`), and **`DiffPol-Touch` (`0.804`) exceeds `DiffPol-Vision` (`0.611`) by +32%** across `S4`, `S6`, and `S7`.
-> - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), and network mode (`Offline` vs. `Online / API`).
+> - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`), **`ACT-Touch (L20)` (`6.317`) outperforms `ACT-Vision (L20)` (`1.982`) by +219% overall** (`S5: 26.14 vs. 1.20`, `S4: 4.12 vs. 0.45`, `S6: 6.15 vs. 3.00`, `S7: 4.05 vs. 3.52`), **`DiffPol-Touch (O6)` (`2.936`) exceeds `DiffPol-Vision (O6)` (`2.368`) by +24%** (`S7: 15.00 vs. 10.35`), and `ACT-Touch (O6)` doubles `S6` deformable cup nesting (`4.65 vs. 2.25`).
+> - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), embodiment badge (`L20` vs. `O6`), and network mode (`Offline` vs. `Online / API`).
 
 ---
 
@@ -117,11 +121,11 @@ pip install -e ".[test,protocol]"
 pytest
 ```
 
-### 2. Download & Verify the Official Datasets (`v0.3-beta`, L20 46-DoF & O6 26-DoF, 700 Demos Total)
+### 2. Download & Verify the Official Datasets (`v0.3.1-beta`, L20 46-DoF & O6 26-DoF, 700 Demos Total)
 ```bash
 pip install -U modelscope
 
-# LinkerHand L20 Bimanual · 46-DoF (v0.3-beta, 350 eps, 29.95 GiB, 5×12×6 tactile)
+# LinkerHand L20 Bimanual · 46-DoF (v0.3.1-beta, 350 eps, 31.57 GiB, 5×12×6 tactile)
 modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
 # Unzip S1–S7 archives into ./vtla_data/<task_slug>/, then verify & optionally emit per-episode stages.json:
 python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
