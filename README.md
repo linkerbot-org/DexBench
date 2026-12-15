@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
-[![Dataset](https://img.shields.io/badge/Dataset-ModelScope-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+[![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
+[![HF Assets](https://img.shields.io/badge/%F0%9F%A4%97%20Assets-vtla--bench--assets-d97706)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
+[![ModelScope](https://img.shields.io/badge/ModelScope-vtla--bench--dataset-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 [![License: Apache-2.0](https://img.shields.io/badge/Code%20License-Apache%202.0-blue.svg)](LICENSE)
 [![Docs: CC-BY-4.0](https://img.shields.io/badge/Docs%20License-CC--BY--4.0-lightgrey.svg)](docs/LICENSE.md)
 
@@ -13,7 +15,8 @@
 **VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
-- **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset
+- **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: [Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+- **Public Simulation & VBD Tactile Assets (OpenUSD Robots/Parts + 10-Finger VBD Elastomer Mesh)**: [Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena Plugin (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
 - **中文参赛与协议文档**: [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
 
 ---
@@ -121,19 +124,22 @@ pip install -e ".[test,protocol]"
 pytest
 ```
 
-### 2. Download & Verify the Official Datasets (`v0.3.1-beta`, L20 46-DoF & O6 26-DoF, 700 Demos Total)
+### 2. Download & Verify Official Datasets & Simulation Assets (`v0.3.1-beta`, 700 Demos + OpenUSD/VBD Assets)
 ```bash
-pip install -U modelscope
+# Option A: Hugging Face CLI (Global — Datasets & OpenUSD/VBD Tactile Assets)
+pip install -U "huggingface_hub[cli]"
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local-dir ./vtla_data
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --include "o6/*" --local-dir ./vtla_data_o6
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-assets --local-dir ./vtla_assets
 
-# LinkerHand L20 Bimanual · 46-DoF (v0.3.1-beta, 350 eps, 31.57 GiB, 5×12×6 tactile)
+# Option B: ModelScope CLI (China Mirror — L20 31.57 GiB & O6 21.96 GiB Datasets)
+pip install -U modelscope
 modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
-# Unzip S1–S7 archives into ./vtla_data/<task_slug>/, then verify & optionally emit per-episode stages.json:
+modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local_dir ./vtla_data_o6
+
+# Unzip S1–S7 archives into ./vtla_data/<task_slug>/ (and ./vtla_data_o6/o6/<task_slug>/), then verify:
 python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
 python3 scripts/generate_stages_json.py ./vtla_data
-
-# LinkerHand O6 Bimanual · 26-DoF (o6-v0.2-beta, 350 eps, 21.96 GiB, 5×10×4 tactile)
-modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local_dir ./vtla_data_o6
-# Unzip o6/*.zip archives into ./vtla_data_o6/o6/<task_slug>/, then verify:
 python3 scripts/verify_dataset.py --data-root ./vtla_data_o6 --expected-dof 26
 ```
 

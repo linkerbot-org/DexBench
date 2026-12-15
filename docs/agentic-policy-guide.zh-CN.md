@@ -318,20 +318,27 @@ vtla-policy-check my-agentic-vtla:v1 \
 
 确认输出全部通过（镜像体积 ≤ 30 GB、非 root、断网无异常、两次握手 metadata SHA-256 一致、动作维度与有限值合规、p95/max 延迟远低于 30 s）。
 
-### Step 2：下载官方训练与调试数据
-全量 7 任务（`S1–S7`，350 条已审计轨迹，`31.96 GiB`）已托管至 ModelScope，可用于训练技能原语、标定触觉阈值或微调本地 VLM：
-- 仓库地址：[https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+### Step 2：下载官方训练数据与公开仿真资产
+全量 7 任务双构型轨迹（`S1–S7`，L20 350 集 `31.57 GiB` + O6 350 集 `21.96 GiB`，共 700 集）与公开 OpenUSD / VBD 触觉仿真资产（机器人 USD、10 指四面体弹性体网格 `l20_vbd_10fingers_medium.npz` 与桌面道具 USD）均已公开发布：
+- **训练数据集（Hugging Face）**：[https://huggingface.co/datasets/luban-arena/vtla-bench-dataset](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
+- **训练数据集（ModelScope 镜像）**：[https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+- **公开仿真与 VBD 触觉资产（Hugging Face）**：[https://huggingface.co/datasets/luban-arena/vtla-bench-assets](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
 
 ```bash
+# 方式 A：通过 Hugging Face 下载数据集与公开仿真资产
+pip install -U "huggingface_hub[cli]"
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local-dir ./vtla_data
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-assets --local-dir ./vtla_assets
+
+# 方式 B：国内镜像通过 ModelScope 下载数据集
 pip install -U modelscope
-modelscope download --dataset luban-arena/vtla-bench-dataset --local_dir ./vtla_data
-# 内部灰度期间请附加 --token <YOUR_READ_TOKEN>
+modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
 ```
 
 ### Step 3：推送 Harbor 并提交打榜
 1. 打开 [https://bench.luban.tech](https://bench.luban.tech) → 切换到 **`Eval & Submit`** 标签页并完成 SSO 登录；
 2. 按页面指引 `docker login` 并将镜像推送至你的私有 Harbor 仓库，记录不可变镜像摘要（`sha256:...`）；
-3. 在提交表单中填入仓库名、`sha256` Digest，选择当月激活的隐藏评测集（如 `l20-bimanual-v1-hidden@2026-11` 或 `l20-right-v1-hidden@2026-11`）提交即可自动进入隔离沙箱评测并上榜。
+3. 在提交表单中填入仓库名、`sha256` Digest，选择当期激活的隐藏评测集（如 `l20-bimanual-v1.1-hidden@2026-12`）提交即可自动进入隔离沙箱评测并上榜。
 
 ---
 

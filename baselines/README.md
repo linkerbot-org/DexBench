@@ -15,21 +15,25 @@ This directory contains the full training and Luban Arena inference server code 
 
 ## 1. Download & Verify the Official Dataset (L20 46-DoF & O6 26-DoF Cohorts, 350 + 350 = 700 Episodes)
 
-The ModelScope dataset repository `luban-arena/vtla-bench-dataset` (`v0.3.1-beta`, featuring the zero-clipping S7 P2 real-physics 90-bristle blind mystery-box curtain and subtask `stages.json` annotations) provides two 350-episode (`S1–S7`, 50 demos/task) cohorts:
+The official dataset `luban-arena/vtla-bench-dataset` (`v0.3.1-beta`, featuring the zero-clipping S7 P2 real-physics 90-bristle blind mystery-box curtain and subtask `stages.json` annotations) is publicly hosted on both **[Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)** and **[ModelScope](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)** (public OpenUSD robot & 10-finger VBD elastomer tactile assets are also available at **[Hugging Face `vtla-bench-assets`](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)**):
 
 ```bash
-pip install -U modelscope
+# Option A: Download via Hugging Face CLI (Global)
+pip install -U "huggingface_hub[cli]"
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset \
+  --exclude "o6/*" --local-dir ./vtla_data
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset \
+  --include "o6/*" --local-dir ./vtla_data_o6
 
-# Cohort A: LinkerHand L20 Bimanual · 46-DoF (v0.3.1-beta, 31.57 GiB, 5×12×6 tactile, 720 bilateral taxels)
+# Option B: Download via ModelScope CLI (China Mirror)
+pip install -U modelscope
 modelscope download --dataset luban-arena/vtla-bench-dataset \
   --exclude "o6/*" --local_dir ./vtla_data
-# Unzip S1–S7 archives under ./vtla_data/, then verify layout:
-python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
-
-# Cohort B: LinkerHand O6 Bimanual · 26-DoF (o6-v0.2-beta, 21.96 GiB, 5×10×4 tactile, 400 bilateral taxels)
 modelscope download --dataset luban-arena/vtla-bench-dataset \
   --include "o6/*" --local_dir ./vtla_data_o6
-# Unzip o6/*.zip archives under ./vtla_data_o6/o6/, then verify layout:
+
+# Unzip S1–S7 archives under ./vtla_data/ (L20, 31.57 GiB) and ./vtla_data_o6/o6/ (O6, 21.96 GiB), then verify:
+python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
 python3 scripts/verify_dataset.py --data-root ./vtla_data_o6 --expected-dof 26
 
 # Optional: pre-extract JPEG frame packs (frames.jpack + offsets.npy) for fast DataLoader throughput
