@@ -1,0 +1,213 @@
+# VTLA-Bench：双臂灵巧手视触觉-语言-动作评测基准
+
+[![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
+[![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
+[![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.3-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
+[![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
+[![HF Assets](https://img.shields.io/badge/%F0%9F%A4%97%20Assets-vtla--bench--assets-d97706)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
+[![ModelScope](https://img.shields.io/badge/ModelScope-vtla--bench--dataset-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+[![License: Apache-2.0](https://img.shields.io/badge/Code%20License-Apache%202.0-blue.svg)](LICENSE)
+[![Docs: CC-BY-4.0](https://img.shields.io/badge/Docs%20License-CC--BY--4.0-lightgrey.svg)](docs/LICENSE.md)
+
+<p align="center">
+  <a href="README.md">English</a> | <b>简体中文</b>
+</p>
+
+<p align="center">
+  <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench 七场景灵巧操作评测套件（S1–S7）" width="100%">
+</p>
+
+**VTLA-Bench（Luban Arena / 鲁班擂台）** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
+
+- **在线盲测竞技场与实时榜单**：https://bench.luban.tech
+- **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.3`（`:latest`）
+- **官方训练数据集（L20 46-DoF 与 O6 26-DoF，350 + 350 条演示，S1–S7）**：[Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope（国内镜像）](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+- **公开仿真与 VBD 触觉资产（OpenUSD 机器人/道具 + 10 指 VBD 弹性体网格）**：[Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena 插件 (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
+- **中文参赛与协议文档**：[快速上手与提交流程](docs/quickstart.zh-CN.md) · [技术规格与计分规则](docs/spec.zh-CN.md) · [Agent API 联网打榜指南](docs/agent-api-guide.zh-CN.md) · [Agentic 策略接入指南](docs/agentic-policy-guide.zh-CN.md)
+
+---
+
+## 七场景评测套件（`S1–S7`）
+
+每次正式打榜提交均在严格隔离的只读容器沙箱中进行 **35 集隐藏盲测**（7 个场景 × 每场景 5 个随机隐藏种子），推理阶段零特权真值泄露。
+
+| 编号 | 任务 ID | 核心挑战 | 关键模态依赖 |
+|---|---|---|---|
+| **S1** | `s1_grasp_slip_recovery` | 轻握易拉罐并抑制突发向下负载冲击造成的打滑 | 滑移检测与动态握力闭环 |
+| **S2** | `s2_inhand_reorient` | 掌心朝下悬空手内绕 `+Z` 轴旋转 `+90°` 且不掉落 | 多指接触步态切换 |
+| **S3** | `s3_blind_insertion` | 相机画面完全置黑条件下的精密轴孔盲插 | 纯触觉与本体位置定位 |
+| **S4** | `s4_bimanual_screw` | 左手稳持未固定瓶身、右手协同旋拧并保留瓶盖 | 双手力矩耦合与腕指协同 |
+| **S5** | `s5_tactile_handover` | 双手空中短棒触觉交接（严禁无支撑抛接） | 载荷转移与双掌触觉重叠时序 |
+| **S6** | `s6_vbd_cup_stack` | 薄壳柔性纸杯双手空中套叠（Newton VBD 软体物理） | 双手轻柔控力，防止捏瘪杯壁 |
+| **S7** | `s7_vbd_blind_ball_grasp` | 穿过三层 90 根真实物理弹簧硅胶刷毛盲盒帘幕盲抓软球（Newton 1.5.1 VBD，抓起前全视角球体可见像素 `<=0.05%`） | 真盲视触觉探索与柔顺抓取 |
+
+### 计分规则（`seven-scene-0.3.2`，`judge_hash = 2fa1eb0eba036454`）
+每集得分范围为 `[0, 100]`：
+- **阶段进度基础分（`0–30`）**：按阶段权重累计连续进度 `30 × P`。
+- **任务通关分（`+60`）**：所有任务成功条件成立且无任何安全或反捷径违规时获得。
+- **过程质量分（`+10`）**：仅在通关集上按平稳度、控力裕度与柔顺形变质量线性计分。
+- **违规分级折算**：一旦出现持续安全违规（`>= 50 ms` 力/穿模/捏压超限）或规则违规，直接取消 60 分通关分与 10 分质量分，仅对阶段进度分按 `0.5×`（单一类别违规）或 `0.25×`（同时触发两类违规）折算。协议故障 `policy_fault` 计 `0.0` 分并保留在有效分母中。
+
+---
+
+## 官方基线成绩（`bench.luban.tech` 实时盲测榜单）
+
+全部官方基线均严格在公开 350 集训练数据（每任务 50 条演示）上离线训练，并在视觉 vs. 视触觉消融中保持架构与正则化完全对齐。全部 12 组官方基线提交均运行于默认全断网 **`Offline`** 沙箱（仅在 Dockerfile 显式声明 `LABEL org.evolabs.vtla.network="internet"` 时启用联网模式）。实时榜单见 https://bench.luban.tech。
+
+### 当前活跃统一多灵巧手赛道：`l20-bimanual-v1.1-hidden@2026-12`（`L20 · 46-DoF` & `O6 · 26-DoF`）
+
+`v1.1` 在同一活跃赛道下统一评测 **LinkerHand L20（`ar508_l20_bimanual.v1`，46-DoF）** 与 **LinkerHand O6（`ar508_o6_bimanual.v1`，26-DoF）**（裁判版本 `seven-scene-0.3.2`，`judge_hash = 2fa1eb0eba036454`），同步了 `S6` 双手空中套杯规则、`S1` 动态双罐绑定、`TabletopAuthority` 防穿模桌面，并将 `S7` 升级为 **零穿模 90 根动态弹簧铰链硅胶刷毛盲盒帘幕**（`Newton 1.5.1 SolverVBD`，经审计抓起前 3 视角球体 RGB 可见像素占比 `<= 0.024%`）：
+
+| 模型 | 灵巧手构型 | 输入模态 | 综合得分 `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| *Scripted Oracle Ref* | *L20 / O6* | *仿真特权真值参考* | *95.0* | — | — | — | — | — | — | *95.00* |
+| **ACT-Vision** | O6 (`26-DoF`) | 视觉 + 本体 | **5.578** | **3.15** | 1.50 | **1.80** | **1.35** | **1.88** | **2.25** | **27.12** *(1/5 通关)* |
+| **ACT-Touch** | L20 (`46-DoF`) | 视觉 + 本体 + 触觉 | **3.664** | 2.55 | 0.90 | **0.90** | **2.25** | **11.85** | **2.25** | 4.95 |
+| **ACT-Touch** | O6 (`26-DoF`) | 视觉 + 本体 + 触觉 | **3.279** | 2.77 | **1.80** | 0.90 | 1.12 | 1.35 | **2.25** | 12.75 |
+| **ACT-Vision** | L20 (`46-DoF`) | 视觉 + 本体 | **2.046** | **3.30** | **1.80** | **0.90** | 0.90 | 1.20 | 1.57 | 4.65 |
+| **DiffPol-Vision** | O6 (`26-DoF`) | 视觉 + 本体 | **2.046** | 0.60 | **1.80** | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
+| **SmolVLA-Touch** | O6 (`26-DoF`) | 视觉 + 本体 + 触觉 | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
+| **SmolVLA-Vision** | O6 (`26-DoF`) | 视觉 + 本体 | **1.521** | 0.75 | **1.80** | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
+| **SmolVLA-Vision** | L20 (`46-DoF`) | 视觉 + 本体 | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | **5.40** |
+| **DiffPol-Touch** | O6 (`26-DoF`) | 视觉 + 本体 + 触觉 | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
+| **SmolVLA-Touch** | L20 (`46-DoF`) | 视觉 + 本体 + 触觉 | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
+| **DiffPol-Vision** | L20 (`46-DoF`) | 视觉 + 本体 | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
+| **DiffPol-Touch** | L20 (`46-DoF`) | 视觉 + 本体 + 触觉 | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
+
+> **核心观察与评测遥测**：
+> - 在统一 `v1.1` 赛道（`l20-bimanual-v1.1-hidden@2026-12`，`seven-scene-0.3.2`）上，**`ACT-Touch (L20)`（`3.664`）综合得分高于 `ACT-Vision (L20)`（`2.046`）达 +79%**（`S5: 11.85 vs. 1.20`，`S4: 2.25 vs. 0.90`，`S6: 2.25 vs. 1.57`，`S7: 4.95 vs. 4.65`），**`SmolVLA-Touch (O6)`（`1.671`）高于 `SmolVLA-Vision (O6)`（`1.521`）+10%**；同时 **`ACT-Vision (O6)`（`5.578`）** 在 26-DoF 紧凑动作空间下首次取得 `S7` 盲箱软球完整通关（`1/5`，`S7: 27.12`）。整体来看，现有离线 BC/VLA 基线仍远低于特权脚本参考（`95.0`），富接触触觉控制与具身 Agent 存在巨大提升空间。
+> - 柔性体 VBD 任务（`S6`、`S7`）全程启用 `vbd_soft_contact=True` 软接触触觉反馈、`0.2 N` 触觉死区、`50 ms` 捏压防抖与 Warp CUDA Graph 子步图捕获（`<0.04 mm` 物理等价下实现 `6.7×–11.1×` 提速），榜单同步披露通关集数（`passed`）、平均仿真时长（`sim_s`）、策略往返延迟（`lat_ms`）、构型徽标（`L20`/`O6`）及网络模式（默认 `Offline`，显式声明 `org.evolabs.vtla.network="internet"` 后为 `Online / API`）。
+
+---
+
+## 仓库目录结构
+
+```text
+├── assets/                    # 基准七场景总览图
+├── starter/                   # 最小 evolabs.vtla.policy.v1 WebSocket 模板与 Agent API 适配器
+│   ├── Dockerfile
+│   ├── server.py
+│   ├── agent_api/             # 零 GPU 异步 HTTP(S) VLM/Agent API 适配器（Online / API 模式）
+│   ├── ar508_l20_bimanual.v1.json
+│   ├── ar508_o6_bimanual.v1.json
+│   └── verify_policy_protocol.py
+├── baselines/                 # 官方 3×2 基线模型（ACT、Diffusion Policy、SmolVLA）
+│   ├── README.md
+│   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
+│   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
+│   └── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
+├── scripts/                   # 数据集校验、阶段切分、JPEG 预缓存与触觉扰动代理
+│   ├── verify_dataset.py
+│   ├── generate_stages_json.py
+│   ├── build_jpeg_cache.py
+│   └── tactile_perturb_proxy.py
+├── tools/vtla-policy-check/   # 静态 OCI 标签 + Docker 沙箱安全自检 CLI（支持 offline / internet）
+├── src/vtla_bench/benchmark/  # 公开计分规则、S1–S7 YAML 规范、裁判与证据校验模块
+├── tests/                     # 计分规则与标准样例 Pytest 测试套件
+├── docs/                      # 公开中文规格、快速上手、Agent API 与 Agentic 策略接入文档
+├── LICENSE                    # Apache License 2.0
+└── NOTICE                     # 版权与第三方组件声明（OpenPI、msgpack-numpy、LeRobot、SmolVLM2）
+```
+
+---
+
+## 快速上手
+
+### 1. 安装 `vtla-bench` 裁判与计分库
+```bash
+pip install -e ".[test,protocol]"
+pytest
+```
+
+### 2. 下载并校验官方训练数据集与仿真资产（`v0.3.1-beta`，700 集演示 + OpenUSD/VBD 资产）
+```bash
+# 方式 A：通过 Hugging Face CLI 下载（全球加速 — 数据集与 OpenUSD/VBD 触觉资产）
+pip install -U "huggingface_hub[cli]"
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local-dir ./vtla_data
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --include "o6/*" --local-dir ./vtla_data_o6
+huggingface-cli download --repo-type dataset luban-arena/vtla-bench-assets --local-dir ./vtla_assets
+
+# 方式 B：通过 ModelScope CLI 下载（国内镜像 — L20 31.85 GiB 与 O6 21.87 GiB 数据集）
+pip install -U modelscope
+modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local-dir ./vtla_data
+modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local-dir ./vtla_data_o6
+
+# 将 S1–S7 压缩包解压到 ./vtla_data/<task_slug>/（及 ./vtla_data_o6/o6/<task_slug>/）后执行完整性校验：
+python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
+python3 scripts/generate_stages_json.py ./vtla_data
+python3 scripts/verify_dataset.py --data-root ./vtla_data_o6 --expected-dof 26
+```
+
+### 3. 运行与自检策略容器（离线沙箱或 Online / Agent API）
+```bash
+# 方式 A：最小本地策略容器（全断网只读沙箱）
+docker build -t vtla-starter:v1 -f starter/Dockerfile starter/
+docker run --rm -d --name vtla-starter --network none --read-only --tmpfs /tmp \
+  -p 8000:8000 vtla-starter:v1
+python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tactile
+docker rm -f vtla-starter
+
+# 方式 B：零 GPU 外部 VLM / LLM / Agent HTTP(S) API 适配器（Online / API 模式，单步超时 120 s）
+docker build -t vtla-agent-api:v1 -f starter/agent_api/Dockerfile starter/agent_api/
+
+# 完整静态 OCI 标签、非 root UID、30 GB 体积上限与沙箱协议自检
+pip install -e ./tools/vtla-policy-check
+vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --gpus none
+```
+
+### 4. 本地闭环仿真评测（公开开发种子 — 无需注册账号或上传打榜）
+
+如果只想在自己的 GPU 上本地评测模型或研究原型、**暂不注册账号或提交到官方榜单**，可以直接免登录拉取我们公开在 GHCR 的 S1–S7 仿真评测镜像（`ghcr.io/luban-arena/vtla-sim:v1.3` / `:latest`），内置完整 MJWarp + Newton 1.5.1 VBD 物理引擎、`seven-scene-0.3.2` 官方裁判以及 `vtla_s1_s7_eval.local_eval` 评测入口，同时支持 **L20（`46-DoF`）** 与 **O6（`26-DoF`）**：
+
+```bash
+# 1. 免登录拉取公开 S1–S7 仿真评测镜像
+docker pull ghcr.io/luban-arena/vtla-sim:v1.3
+
+# 2. 在本地启动你的 evolabs.vtla.policy.v1 WebSocket 策略服务（监听 ws://127.0.0.1:8000），
+#    随后使用公开开发种子（20261..20265）运行全量 S1–S7 闭环仿真评测：
+docker run --rm --gpus all --network host \
+  -v "$PWD/vtla_eval_out:/out" \
+  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  -m vtla_s1_s7_eval.local_eval \
+  --policy-url ws://127.0.0.1:8000 \
+  --embodiment ar508_l20_bimanual.v1 \
+  --tasks all --episodes 5 --out /out
+```
+
+- **切换灵巧手构型**：传入 `--embodiment ar508_o6_bimanual.v1` 即可切换为 LinkerHand O6（`26-DoF`）。
+- **单场景快速迭代 / 远程 Agent API / 录制 RGB**：支持 `--tasks s1,s6,s7 --episodes 2`、`--request-timeout-s 120`（用于远程 VLM/Agent API）以及 `--record-rgb`（在 `./vtla_eval_out/` 下保存三视角 RGB 图像与汇总报告 `summary.json`）。
+- **隐藏集防泄露保证**：本地评测固定使用公开开发种子（默认 `--seed-base 20261`，标记为 `local_dev_eval`）；官方隐藏打榜种子严格隔离在 https://bench.luban.tech 评测后端。
+
+### 5. 训练官方基线或提交 Agent API 打榜
+- 官方 `ACT`、`Diffusion Policy` 与 `SmolVLA`（`Touch` vs. `Vision` 3×2 基线矩阵）完整训练与推理打包命令见 [baselines/README.md](baselines/README.md)。
+- 外部 VLM / LLM / Agent API 联网打榜指南（需在 Dockerfile 显式声明 `LABEL org.evolabs.vtla.network="internet"`）见 [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md)。
+
+### 6. 配对触觉遮蔽（`TRI`）与 7 通道扰动代理
+可使用 `scripts/tactile_perturb_proxy.py` 在任意 `evolabs.vtla.policy.v1` WebSocket 策略服务前透明注入全零遮蔽（`--mode masked`）、7 通道 `L1`/`L2` 触觉退化（`noise`、`gain`、`bias`、`failure`、`delay`、`dropout`、`deadband`）或 OOD 偏移：
+```bash
+python3 scripts/tactile_perturb_proxy.py \
+  --port 8000 --upstream ws://127.0.0.1:8001 \
+  --mode perturb --factor noise --level L2 --seeds 1,2,3,4,5
+```
+
+---
+
+## 引用方式
+
+如果 VTLA-Bench 或官方基线对你的研究有所帮助，欢迎引用：
+
+```bibtex
+@misc{vtlabench2026evolabs,
+  title        = {VTLA-Bench: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
+  author       = {EvoLabs Team},
+  year         = {2026},
+  howpublished = {\url{https://bench.luban.tech}},
+  note         = {GitHub: \url{https://github.com/luban-arena/vtla-bench}}
+}
+```
+
+## 开源许可与致谢
+
+- **代码**（`starter/`、`baselines/`、`scripts/`、`src/`、`tests/`）：[Apache License 2.0](LICENSE)（`Copyright 2026 EvoLabs`）。
+- **公开文档**（`docs/`）：[CC-BY-4.0](docs/LICENSE.md)。
+- **第三方声明**：详见 [NOTICE](NOTICE)（包含对 OpenPI、msgpack-numpy、LeRobot 及 SmolVLM2 的开源归属声明）。
