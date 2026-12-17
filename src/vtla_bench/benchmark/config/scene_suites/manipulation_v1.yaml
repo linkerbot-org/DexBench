@@ -202,39 +202,40 @@ tasks:
     evidence: [target, palm_left, palm_right, dual_hand_contacts, target_region, target_vertices]
   s6_vbd_cup_stack:
     evaluator: s6_vbd_cup_stack
-    title: VBD 软纸杯单手套叠
-    instruction: 用右手灵巧手轻柔抓起软薄壳纸杯 A，不捏瘪杯壁，抬升对准纸杯 B 正上方后竖直下放套叠，松手撤离并保持双杯直立稳态。
-    hands: [right]
+    title: VBD 软纸杯双手空中套叠
+    instruction: 左手轻柔抓起纸杯 B 抬至工作台上方悬停，右手轻柔抓起 VBD 薄壳纸杯 A 对准杯 B 正上方竖直套入并松手撤离，最后左手将叠好的双杯稳放回桌面松手保持直立稳态。
+    hands: [left, right]
     timeout_s: 35.0
     stages: [grasp, lift, align, nest, release]
     stage_weights: {grasp: 0.15, lift: 0.20, align: 0.20, nest: 0.30, release: 0.15}
     rules:
-      lift_m: 0.11
+      lift_m: 0.10
+      base_lift_m: 0.04
       align_xy_m: 0.025
       nest_xy_m: 0.018
       nest_dz_min_m: 0.005
       nest_dz_max_m: 0.065
       max_wall_deform_m: 0.012
       min_wall_deform_m: 0.0004
-      max_rim_deform_m: 0.006
-      max_base_deform_m: 0.003
-      residual_deform_m: 0.0025
+      max_rim_deform_m: 0.008
+      max_base_deform_m: 0.0045
+      residual_deform_m: 0.0040
       upright_cos_min: 0.92
-      base_drift_m: 0.025
+      base_drift_m: 0.15
       max_grip_force_n: 20.0
       hold_s: 0.15
       settle_s: 1.0
     quality:
-      - {metric: max_wall_deform_m, good: 0.002, bad: 0.008}
+      - {metric: max_wall_deform_m, good: 0.002, bad: 0.012}
       - {metric: nest_xy_error_m, good: 0.003, bad: 0.018}
-      - {metric: right_peak_force_n, good: 2.0, bad: 15.0}
+      - {metric: right_peak_force_n, good: 2.0, bad: 20.0}
     tactile:
-      why: 纸杯质量仅 8 g、壁厚亚毫米且刚度与摩擦随机；夹力不足会滑落，夹力过大直接捏瘪杯壁，且套入底杯时锥面存在卡滞阻力，需要 L25 12×6 指腹触觉闭环控力与落座感知。
+      why: 纸杯质量仅 8 g、壁厚亚毫米且刚度与摩擦随机；左手空中稳持杯 B 与右手轻捏杯 A 均需 L25 12×6 指腹触觉闭环控力，防止捏瘪或空中套叠时滑落。
       hidden: [杯壁刚度倍率, 纸杯质量, 摩擦系数, 杯 A/B 初始位姿]
       shortcut_blockers:
-        - 必须经 Newton SolverVBD 薄壳真实弹性形变，侧壁形变须在 [0.4 mm, 8.0 mm] 内（捏瘪判 cup_crushed，无形变判 no_soft_deformation）。
-        - 纸杯握力硬上限 15 N（cup_overgrip），松手后须弹性回弹（residual_deform <= 2.5 mm）。
-        - 双杯全程保持直立（upright_cos >= 0.92）且底杯漂移不超过 25 mm。
+        - 必须经 Newton SolverVBD 薄壳真实弹性形变，侧壁形变须在 [0.4 mm, 12.0 mm] 内（捏瘪判 cup_crushed，无形变判 no_soft_deformation）。
+        - 双手握力均受硬上限 20 N 约束（cup_overgrip），松手后须弹性回弹（residual_deform <= 4.0 mm）。
+        - 左手须将杯 B 抬离桌面完成空中套叠后再稳放回桌面，双杯全程保持直立（upright_cos >= 0.92）。
     metrics:
       max_wall_deform_m: {title: 杯壁最大形变, unit: m, better: lower, tactile: true}
       max_rim_deform_m: {title: 杯口最大形变, unit: m, better: lower, tactile: true}
@@ -242,11 +243,12 @@ tasks:
       residual_deform_m: {title: 释放后残余形变, unit: m, better: lower, tactile: true}
       nest_xy_error_m: {title: 套叠同轴误差, unit: m, better: lower, tactile: false}
       nest_bottom_dz_m: {title: 套叠杯底高度差, unit: m, better: none, tactile: false}
-      base_cup_drift_m: {title: 底杯最大漂移, unit: m, better: lower, tactile: true}
+      base_cup_drift_m: {title: 底杯放置偏移, unit: m, better: lower, tactile: true}
       min_upright_cos: {title: 双杯最小直立余弦, unit: ratio, better: higher, tactile: false}
+      left_peak_force_n: {title: 左手峰值握力, unit: N, better: lower, tactile: true}
       right_peak_force_n: {title: 右手峰值握力, unit: N, better: lower, tactile: true}
     randomization: [cup_a_pose, cup_b_pose, wall_stiffness_scale, mass, friction]
-    evidence: [target, base, palm_right, support_contacts, vbd_cup_deformation]
+    evidence: [target, base, palm_left, palm_right, support_contacts, vbd_cup_deformation]
   s7_vbd_blind_ball_grasp:
     evaluator: s7_vbd_blind_ball_grasp
     title: VBD 软网球深盒盲抓
@@ -275,7 +277,7 @@ tasks:
     quality:
       - {metric: max_ball_deform_m, good: 0.003, bad: 0.012}
       - {metric: touch_to_close_latency_s, good: 0.15, bad: 1.5}
-      - {metric: right_peak_force_n, good: 4.0, bad: 20.0}
+      - {metric: right_peak_force_n, good: 4.0, bad: 25.0}
     tactile:
       why: 65 mm 弹性软网球位于 12.5 cm 高壁白盒内部且位置随机，视觉被遮挡；策略须保持手指静默先盲扫触球，靠 L25 12×6 指腹触觉触发抓取并控制软球捏压形变。
       hidden: [盒内网球随机位置, 网球弹性模量, 质量, 摩擦系数]

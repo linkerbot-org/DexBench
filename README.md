@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
+[![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.3-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
 [![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
 [![HF Assets](https://img.shields.io/badge/%F0%9F%A4%97%20Assets-vtla--bench--assets-d97706)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
 [![ModelScope](https://img.shields.io/badge/ModelScope-vtla--bench--dataset-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
@@ -15,6 +16,7 @@
 **VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
+- **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.3` (`latest`)
 - **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: [Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 - **Public Simulation & VBD Tactile Assets (OpenUSD Robots/Parts + 10-Finger VBD Elastomer Mesh)**: [Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena Plugin (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
 - **中文参赛与协议文档**: [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
@@ -32,40 +34,41 @@ Every submission is blindly evaluated across **35 hidden episodes** (5 randomize
 | **S3** | `s3_blind_insertion` | Peg-in-hole insertion under full camera blackout | Pure tactile + proprioceptive localization |
 | **S4** | `s4_bimanual_screw` | Bimanual bottle-cap unscrewing with coordinated torque | Bilateral shear & wrist-finger coordination |
 | **S5** | `s5_tactile_handover` | Mid-air bimanual baton handover triggered by contact | Load-transfer tactile timing |
-| **S6** | `s6_vbd_cup_stack` | Nesting deformable thin-shell paper cups (Newton VBD) | Delicate grasp force without crushing |
+| **S6** | `s6_vbd_cup_stack` | Bimanual mid-air nesting of deformable thin-shell craft cups (Newton VBD) | Bilateral delicate grasp force without crushing |
 | **S7** | `s7_vbd_blind_ball_grasp` | Blind grasping a soft therapy ball through a 3-layer real-physics bristle mystery-box curtain (Newton 1.5.1 VBD, `<=0.05%` pre-lift ball RGB visibility) | True blind tactile search & compliance |
 
-### Scoring Rule (`seven-scene-0.3.1`)
+### Scoring Rule (`seven-scene-0.3.2`, `judge_hash = 2fa1eb0eba036454`)
 Each episode is scored on `[0, 100]`:
 - **Base Progress (`0–30`)**: Continuous stage progress `30 × P`.
 - **Completion (`+60`)**: Awarded when all task success predicates hold without safety or protocol violations.
 - **Quality (`+10`)**: Smoothness, force margin, and compliance quality on passing episodes.
-- **Violation Grading**: Any sustained safety (`>50ms` force/penetration limit) or protocol violation forfeits completion & quality points and applies a `0.5×` (single category) or `0.25×` (both) multiplier to progress.
+- **Violation Grading**: Any sustained safety (`>50ms` force/penetration/crush limit) or protocol violation forfeits completion & quality points and applies a `0.5×` (single category) or `0.25×` (both) multiplier to progress. `policy_fault` scores `0.0` and remains in the evaluated denominator.
 
 ---
 
 ## Official Baselines (Live Blind Evaluation at `bench.luban.tech`)
 
-All official baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with matched architectures and regularization for Vision vs. Vision+Touch ablations. Live scores are tracked at https://bench.luban.tech.
+All official baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with matched architectures and regularization for Vision vs. Vision+Touch ablations. All 12 baseline submissions run in air-gapped **`Offline`** mode (the default unless `LABEL org.evolabs.vtla.network="internet"` is explicitly declared). Live scores are tracked at https://bench.luban.tech.
 
 ### Active Unified Multi-Hand Suite: `l20-bimanual-v1.1-hidden@2026-12` (`L20 · 46-DoF` & `O6 · 26-DoF`)
 
-`v1.1` unifies **LinkerHand L20 (`ar508_l20_bimanual.v1`, 46-DoF)** and **LinkerHand O6 (`ar508_o6_bimanual.v1`, 26-DoF)** evaluation under a single active suite, adds dynamic target-can binding on `S1`, and upgrades `S7` to a **zero-clipping 90-bristle dynamic spring-hinge silicone mystery-box curtain** (`Newton 1.5.1 SolverVBD`, audited `<= 0.024%` pre-lift ball RGB visibility across all 3 cameras while keeping `judge_hash = 9b843cc44fdd0726` unchanged):
+`v1.1` unifies **LinkerHand L20 (`ar508_l20_bimanual.v1`, 46-DoF)** and **LinkerHand O6 (`ar508_o6_bimanual.v1`, 26-DoF)** evaluation under a single active suite (`seven-scene-0.3.2`, `judge_hash = 2fa1eb0eba036454`), aligns bimanual airborne cup-nesting (`S6`), dynamic any-can target binding (`S1`), `TabletopAuthority` collision hygiene, and upgrades `S7` to a **zero-clipping 90-bristle dynamic spring-hinge silicone mystery-box curtain** (`Newton 1.5.1 SolverVBD`, audited `<= 0.024%` pre-lift ball RGB visibility across all 3 cameras):
 
 | Model | Embodiment | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | *Scripted Oracle Ref* | *L20 / O6* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
-| **ACT-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **6.317** | 1.95 | 0.90 | **0.90** | **4.12** | **26.14** | **6.15** | **4.05** |
-| **ACT-Vision** | O6 (`26-DoF`) | Vision + Proprio | **4.039** | **2.17** | **1.80** | **1.80** | 1.35 | **3.90** | 2.25 | **15.00** |
-| **ACT-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **3.954** | 1.57 | **1.80** | **1.80** | **1.57** | 1.27 | **4.65** | **15.00** |
-| **DiffPol-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **2.936** | **0.60** | **1.20** | 0.45 | 0.23 | **0.82** | 2.25 | **15.00** |
-| **SmolVLA-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **2.646** | 1.12 | **1.80** | 0.90 | 0.90 | 1.27 | **4.65** | 7.88 |
-| **DiffPol-Vision** | O6 (`26-DoF`) | Vision + Proprio | **2.368** | 0.00 | **1.20** | **0.90** | **1.12** | 0.45 | **2.55** | 10.35 |
-| **ACT-Vision** | L20 (`46-DoF`) | Vision + Proprio | **1.982** | **3.30** | 1.50 | **0.90** | 0.45 | 1.20 | 3.00 | 3.52 |
-| **SmolVLA-Vision** | L20 (`46-DoF`) | Vision + Proprio | **1.414** | 1.50 | **1.80** | 0.45 | 0.00 | 1.05 | 1.95 | 3.15 |
-| **SmolVLA-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.836** | 0.00 | 0.60 | 0.00 | 1.35 | 0.45 | 0.45 | 3.00 |
-| **DiffPol-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.686** | 0.00 | 0.00 | 0.00 | **0.45** | 0.00 | **1.35** | **3.00** |
-| **DiffPol-Vision** | L20 (`46-DoF`) | Vision + Proprio | **0.579** | 0.30 | 0.90 | 0.00 | 0.00 | 0.00 | 0.00 | 2.85 |
+| **ACT-Vision** | O6 (`26-DoF`) | Vision + Proprio | **5.578** | **3.15** | 1.50 | **1.80** | **1.35** | **1.88** | **2.25** | **27.12** *(1/5)* |
+| **ACT-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **3.664** | 2.55 | 0.90 | **0.90** | **2.25** | **11.85** | **2.25** | 4.95 |
+| **ACT-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **3.279** | 2.77 | **1.80** | 0.90 | 1.12 | 1.35 | **2.25** | 12.75 |
+| **ACT-Vision** | L20 (`46-DoF`) | Vision + Proprio | **2.046** | **3.30** | **1.80** | **0.90** | 0.90 | 1.20 | 1.57 | 4.65 |
+| **DiffPol-Vision** | O6 (`26-DoF`) | Vision + Proprio | **2.046** | 0.60 | **1.80** | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
+| **SmolVLA-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
+| **SmolVLA-Vision** | O6 (`26-DoF`) | Vision + Proprio | **1.521** | 0.75 | **1.80** | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
+| **SmolVLA-Vision** | L20 (`46-DoF`) | Vision + Proprio | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | **5.40** |
+| **DiffPol-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
+| **SmolVLA-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
+| **DiffPol-Vision** | L20 (`46-DoF`) | Vision + Proprio | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
+| **DiffPol-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
 
 ### Archived `v1.0` Suite: `l20-bimanual-v1-hidden@2026-11` (`3×2` Matrix)
 
@@ -80,8 +83,8 @@ All official baselines are trained strictly offline on the public 350-episode da
 | **DiffPol-Vision** | Vision + Proprio | **0.836** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | **2.25** | **3.60** |
 
 > **Key Takeaways & Arena Telemetry**:
-> - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`), **`ACT-Touch (L20)` (`6.317`) outperforms `ACT-Vision (L20)` (`1.982`) by +219% overall** (`S5: 26.14 vs. 1.20`, `S4: 4.12 vs. 0.45`, `S6: 6.15 vs. 3.00`, `S7: 4.05 vs. 3.52`), **`DiffPol-Touch (O6)` (`2.936`) exceeds `DiffPol-Vision (O6)` (`2.368`) by +24%** (`S7: 15.00 vs. 10.35`), and `ACT-Touch (O6)` doubles `S6` deformable cup nesting (`4.65 vs. 2.25`).
-> - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), embodiment badge (`L20` vs. `O6`), and network mode (`Offline` vs. `Online / API`).
+> - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`, `seven-scene-0.3.2`), **`ACT-Touch (L20)` (`3.664`) outperforms `ACT-Vision (L20)` (`2.046`) by +79% overall** (`S5: 11.85 vs. 1.20`, `S4: 2.25 vs. 0.90`, `S6: 2.25 vs. 1.57`, `S7: 4.95 vs. 4.65`), **`SmolVLA-Touch (O6)` (`1.671`) exceeds `SmolVLA-Vision (O6)` (`1.521`) by +10%** across `S1/S3/S4/S5/S6`, and **`ACT-Vision (O6)` (`5.578`)** achieves the first blind `S7` full episode completion (`1/5`, `S7: 27.12`) under the compact 26-DoF hand action space—yet all offline BC/VLA baselines still sit far below the scripted oracle (`95.0`), underscoring the headroom for contact-rich tactile control and embodied agents.
+> - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity, `0.2 N` tactile deadband, `50 ms` crush debounce, and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), embodiment badge (`L20` vs. `O6`), and network mode (`Offline` by default, or `Online / API` via explicit `org.evolabs.vtla.network="internet"` opt-in).
 
 ---
 
@@ -132,7 +135,7 @@ huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --ex
 huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset --include "o6/*" --local-dir ./vtla_data_o6
 huggingface-cli download --repo-type dataset luban-arena/vtla-bench-assets --local-dir ./vtla_assets
 
-# Option B: ModelScope CLI (China Mirror — L20 31.57 GiB & O6 21.96 GiB Datasets)
+# Option B: ModelScope CLI (China Mirror — L20 31.85 GiB & O6 21.87 GiB Datasets)
 pip install -U modelscope
 modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
 modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local_dir ./vtla_data_o6
@@ -160,10 +163,33 @@ pip install -e ./tools/vtla-policy-check
 vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --gpus none
 ```
 
-### 4. Train & Submit an Official Baseline or Agent API Policy
-See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API`) to https://bench.luban.tech.
+### 4. Local Closed-Loop Evaluation (Public Dev Seeds — No Account or Submission Required)
 
-### 5. Paired Tactile Masking (`TRI`) & Perturbation Proxy
+Want to evaluate your policy or research prototype locally on your own GPU **without registering or submitting to the official leaderboard**? Pull our public GHCR simulator image (`ghcr.io/luban-arena/vtla-sim:v1.3` / `:latest`), which ships the full MJWarp + Newton 1.5.1 VBD physics stack, `seven-scene-0.3.2` judge, and `vtla_s1_s7_eval.local_eval` runner for both **L20 (`46-DoF`)** and **O6 (`26-DoF`)**:
+
+```bash
+# 1. Pull the public S1–S7 simulator image (no authentication required)
+docker pull ghcr.io/luban-arena/vtla-sim:v1.3
+
+# 2. Start your evolabs.vtla.policy.v1 WebSocket server on ws://127.0.0.1:8000,
+#    then run full S1–S7 closed-loop evaluation on public dev seeds (20261..20265):
+docker run --rm --gpus all --network host \
+  -v "$PWD/vtla_eval_out:/out" \
+  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  -m vtla_s1_s7_eval.local_eval \
+  --policy-url ws://127.0.0.1:8000 \
+  --embodiment ar508_l20_bimanual.v1 \
+  --tasks all --episodes 5 --out /out
+```
+
+- **Switch hand embodiment**: pass `--embodiment ar508_o6_bimanual.v1` for LinkerHand O6 (`26-DoF`).
+- **Quick single-task iteration / Agent APIs / RGB videos**: pass `--tasks s1,s6,s7 --episodes 2`, `--request-timeout-s 120` (for remote VLM/Agent APIs), and `--record-rgb` to save 3-view RGB frames under `./vtla_eval_out/`.
+- **Anti-leakage guarantee**: local runs use public development seeds (`--seed-base 20261`, tagged `local_dev_eval`); official hidden leaderboard seeds remain strictly isolated on https://bench.luban.tech.
+
+### 5. Train & Submit an Official Baseline or Agent API Policy
+See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API` via explicit `LABEL org.evolabs.vtla.network="internet"`) to https://bench.luban.tech.
+
+### 6. Paired Tactile Masking (`TRI`) & Perturbation Proxy
 Use `scripts/tactile_perturb_proxy.py` to interpose zero-masking (`--mode masked`), 7-channel `L1`/`L2` tactile degradations (`noise`, `gain`, `bias`, `failure`, `delay`, `dropout`, `deadband`), or OOD shifts transparently on any `evolabs.vtla.policy.v1` WebSocket policy server:
 ```bash
 python3 scripts/tactile_perturb_proxy.py \

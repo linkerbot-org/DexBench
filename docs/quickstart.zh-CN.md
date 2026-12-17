@@ -2,7 +2,7 @@
 
 本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
 
-> **状态说明**：本文档覆盖 **L20 双手**（主赛道合同 `ar508_l20_bimanual.v1`，46 DoF）、**O6 双手**（合同 `ar508_o6_bimanual.v1`，26 DoF）、**L20 右手**（合同 `ar508_l20_right.v1`，23 DoF）及 **O6 右手**（合同 `ar508_o6_right.v1`，13 DoF）四类 Luban Arena 本体合同。赛道是否开放接收公开提交以 [Luban Arena](https://bench.luban.tech) 实时状态为准；`vtla-policy-check` 本地通过只验证镜像与容器推理协议，不等于赛道已开放、托管沙箱验收通过或任务成功率达标。完整规则见 [spec.zh-CN.md](spec.zh-CN.md)；若接入外部 VLM / LLM / Agent HTTP API 打榜，请同时阅读 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)。
+> **状态说明**：当前活跃统一主赛道套件为 `l20-bimanual-v1.1-hidden@2026-12`，原生覆盖 **L20 双手**（主合同 `ar508_l20_bimanual.v1`，46 DoF）与 **O6 双手**（紧凑合同 `ar508_o6_bimanual.v1`，26 DoF）两类双手本体合同（`vtla-policy-check` 同样兼容历史单手合同）。赛道是否开放接收公开提交以 [Luban Arena](https://bench.luban.tech) 实时状态为准；若暂不打榜、仅需本地闭环仿真评测，可直接使用下述 GHCR 公开镜像 `ghcr.io/luban-arena/vtla-sim:v1.3`。完整规则见 [spec.zh-CN.md](spec.zh-CN.md)；若接入外部 VLM / LLM / Agent HTTP API 打榜，请同时阅读 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)。
 
 ## 1. 准备本地自检环境
 
@@ -23,26 +23,8 @@ vtla-policy-check --version
 
 ```bash
 cd tools/vtla-policy-check
-docker build -f reference/Dockerfile -t vtla-reference-policy:o6-r2 .
-vtla-policy-check vtla-reference-policy:o6-r2 \
-  --contract ar508_o6_right.v1 \
-  --steps 50 \
-  --gpus none
-```
 
-L20 右手（23 DoF）与 L20 双手（46 DoF）赛道同样支持本地自检与构建：
-
-```bash
-# L20 右手赛道（ar508_l20_right.v1）
-docker build -f reference/Dockerfile \
-  --build-arg VTLA_EMBODIMENT=ar508_l20_right.v1 \
-  -t vtla-reference-policy:l20-right .
-vtla-policy-check vtla-reference-policy:l20-right \
-  --contract ar508_l20_right.v1 \
-  --steps 50 \
-  --gpus none
-
-# L20 双手赛道（ar508_l20_bimanual.v1，46 DoF）
+# L20 双手赛道（ar508_l20_bimanual.v1，旗舰 46 DoF）
 docker build -f reference/Dockerfile \
   --build-arg VTLA_EMBODIMENT=ar508_l20_bimanual.v1 \
   -t vtla-reference-policy:l20-bimanual .
@@ -51,7 +33,7 @@ vtla-policy-check vtla-reference-policy:l20-bimanual \
   --steps 50 \
   --gpus none
 
-# O6 双手赛道（ar508_o6_bimanual.v1，26 DoF）
+# O6 双手赛道（ar508_o6_bimanual.v1，紧凑 26 DoF）
 docker build -f reference/Dockerfile \
   --build-arg VTLA_EMBODIMENT=ar508_o6_bimanual.v1 \
   -t vtla-reference-policy:o6-bimanual .
@@ -90,7 +72,7 @@ ENTRYPOINT ["python", "-m", "vtla_policy_check.reference_server"]
 
 接入自有模型时的关键要求：
 
-- **打包与网络模式**：本地权重模型请在 `docker build` 阶段将代码、依赖与权重全部打入镜像（运行时不可动态 `pip`/Hugging Face 下载；可声明 `org.evolabs.vtla.network="offline"` 强制全断网评测）。若接入外部 VLM / LLM / Agent HTTP(S) API，可声明 `org.evolabs.vtla.network="internet"`（`Online / API` 模式，单步超时 `120 s`，详见 [`docs/agent-api-guide.zh-CN.md`](agent-api-guide.zh-CN.md) 与 [`starter/agent_api/`](../starter/agent_api/)）。
+- **打包与网络模式**：所有提交**默认运行于严格全断网（`offline`）沙箱**，本地权重模型请在 `docker build` 阶段将代码、依赖与权重全部打入镜像（运行时不可动态 `pip`/Hugging Face 下载）。若需接入外部 VLM / LLM / Agent HTTP(S) API，必须在 Dockerfile 中**显式声明 `LABEL org.evolabs.vtla.network="internet"`** 开启 `Online / API` 受控公网出网模式（单步超时 `120 s`，详见 [`docs/agent-api-guide.zh-CN.md`](agent-api-guide.zh-CN.md) 与 [`starter/agent_api/`](../starter/agent_api/)）。
 - **监听与入口**：必须声明非 root 数字或命名 `USER`，并提供 `ENTRYPOINT` 或 `CMD`；服务监听 `0.0.0.0:${VTLA_PORT}`（缺省 `8000`），每条连接先发一帧固定字节的 MessagePack `metadata`，再循环收观测回动作。
 - **只读根文件系统**：沙箱以 `readOnlyRootFilesystem: true`、UID `65532:65532`、`drop ALL capabilities` 运行，仅 `/tmp`（上限 8 GiB）可写；请将 `HOME`、`XDG_CACHE_HOME` 等指向 `/tmp`。
 - **GPU 声明**：需要单卡推理的策略请将标签设为 `org.evolabs.vtla.gpu-count=1`（缺省未写时按 `1` 处理，平台当前上限为 `1`），并按 `VTLA_DEVICE` 选择设备；`gpu-count=0` 的镜像在托管沙箱中会被注入 `NVIDIA_VISIBLE_DEVICES=void`，看不到宿主 GPU。
@@ -105,25 +87,51 @@ CPU 镜像自检：
 
 ```bash
 vtla-policy-check <本地镜像> \
-  --contract ar508_o6_right.v1 \
+  --contract ar508_l20_bimanual.v1 \
   --steps 50 \
   --gpus none
 ```
 
-单卡 GPU 镜像自检（选择本机 GPU 0）：
+单卡 GPU 镜像自检（选择本机 GPU 0；O6 双手请将 `--contract` 替换为 `ar508_o6_bimanual.v1`）：
 
 ```bash
 vtla-policy-check <本地镜像> \
-  --contract ar508_o6_right.v1 \
+  --contract ar508_l20_bimanual.v1 \
   --steps 50 \
   --gpus '"device=0"'
 ```
 
-checker 依次校验镜像架构（`linux/amd64`）、解压体积上限（30 GB）、OCI 标签、非 root `USER` 与启动入口，随后在无外网网关的 Docker `--internal` 网络中启动容器，验证两次独立连接的 `metadata` 原始字节完全一致，并发送 50 步公开合同形状观测核对动作维度、有限值与推理时延（启动上限 600 s、单步硬上限 30 s）。
+checker 依次校验镜像架构（`linux/amd64`）、解压体积上限（30 GB）、OCI 标签、非 root `USER` 与启动入口，随后在无外网网关的 Docker `--internal` 网络中启动容器（若声明了 `org.evolabs.vtla.network="internet"` 则启用联网沙箱与 120 s 单步预算），验证两次独立连接的 `metadata` 原始字节完全一致，并发送 50 步公开合同形状观测核对动作维度、有限值与推理时延（启动上限 600 s、离线单步硬上限 30 s）。
 
-## 5. 镜像推送与打榜提交流程（赛道开放后）
+## 5. 本地闭环仿真评测（无需登录与打榜提交）
 
-当 [Luban Arena](https://bench.luban.tech) 开放对应周套件（例如 `l20-right-v1-hidden@2026-W47`、`l20-bimanual-v1-hidden@2026-W47` 或 `o6-right-v2-hidden@2026-W47`）接收提交时，按以下步骤推送并提交：
+如果希望在自己的 GPU 上直接运行完整的 **S1–S7 物理与触觉闭环仿真评测**（支持 **L20 46-DoF** 与 **O6 26-DoF**，内置 `seven-scene-0.3.2` 官方判分器），无需登录站点或推送 Harbor 镜像，直接拉取 GHCR 公开仿真镜像 `ghcr.io/luban-arena/vtla-sim:v1.3`（`:latest`）：
+
+```bash
+# 1. 拉取公开仿真评测镜像（免登录）
+docker pull ghcr.io/luban-arena/vtla-sim:v1.3
+
+# 2. 本地启动任意实现 evolabs.vtla.policy.v1 协议的策略服务（监听 ws://127.0.0.1:8000），
+#    随后使用公开开发种子（20261..20265）执行全量 7 场景闭环评测：
+docker run --rm --gpus all --network host \
+  -v "$PWD/vtla_eval_out:/out" \
+  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  -m vtla_s1_s7_eval.local_eval \
+  --policy-url ws://127.0.0.1:8000 \
+  --embodiment ar508_l20_bimanual.v1 \
+  --tasks all --episodes 5 --out /out
+```
+
+常用参数说明：
+- `--embodiment ar508_o6_bimanual.v1`：切换为 LinkerHand O6（26-DoF）双臂仿真与判分；
+- `--tasks s1,s6,s7 --episodes 2`：按需快速抽测单个或部分场景；
+- `--request-timeout-s 120`：评测外部远程 Agent / VLM API 时放宽单步推理超时；
+- `--record-rgb`：额外保存三视角 RGB 图像帧，输出报告与汇总 `summary.json` 位于 `./vtla_eval_out/`；
+- **防泄露边界**：本地镜像使用公开开发集种子（默认 `--seed-base 20261`，标记为 `local_dev_eval`），仅用于本地开发与消融对比；正式隐藏测试集种子仍严格隔离在 `bench.luban.tech` 评测后端。
+
+## 6. 镜像推送与打榜提交流程
+
+当 [Luban Arena](https://bench.luban.tech) 开放对应活跃套件（例如统一多灵巧手主赛道 `l20-bimanual-v1.1-hidden@2026-12`）接收提交时，按以下步骤推送并提交：
 
 1. **登录站点自动开通隔离仓库**：访问 `https://bench.luban.tech` 完成 OIDC 登录，平台会自动为当前账号分配独立的私有 Harbor 项目 `c-<20位哈希>`（可在页面个人信息区查看）。
 2. **获取 Harbor CLI Secret 登录镜像仓**：使用同一账号登录 `https://registry.sim.luban.tech`（OIDC 登录），在右上角 **User Profile（用户配置）** 复制 **CLI Secret** 执行登录（切勿使用网页登录密码）：
@@ -141,14 +149,14 @@ checker 依次校验镜像架构（`linux/amd64`）、解压体积上限（30 GB
 4. **在提交页提交三元组**：在 `https://bench.luban.tech` 提交表单填写：
    - `repository`：项目内仓库路径（例如 `policy`，不含 `c-.../` 前缀）；
    - `image_digest`：`sha256:<64位小写hex>`；
-   - `suite_version`：当周开放套件（例如 `l20-right-v1-hidden@2026-W47`、`l20-bimanual-v1-hidden@2026-W47` 或 `o6-right-v2-hidden@2026-W47`）。
+   - `suite_version`：当前活跃套件（例如 `l20-bimanual-v1.1-hidden@2026-12`，统一支持 L20 与 O6 双手提交）。
 5. **配额与结果查询**：
    - 每账号每 **UTC 自然日最多 3 次**有效提交（超限返回 `submission_quota_exceeded` 及下次重置 UTC 时间）。
    - 预检拒绝（`rejected_precheck`）与沙箱策略故障拒绝（`rejected_sandbox`）计入当日配额；平台自身故障自动重试最多 3 次，若耗尽转为 `failed: platform_retry_exhausted` 则**自动退回当日配额**；同一提交四元组（`submission_identity`）幂等重复提交直接返回已有结果且不重复扣次。
 
-## 6. 提交前核对清单
+## 7. 提交前核对清单
 
-- [ ] 镜像架构为 `linux/amd64`，含 `org.evolabs.vtla.protocol=1`、`org.evolabs.vtla.embodiment`（`ar508_l20_bimanual.v1` / `ar508_o6_bimanual.v1` / `ar508_l20_right.v1` / `ar508_o6_right.v1`）、`org.evolabs.vtla.gpu-count`（`0` 或 `1`），可选声明 `org.evolabs.vtla.network`（`"offline"` 或 `"internet"`），并声明非 root `USER` 与有效入口。
+- [ ] 镜像架构为 `linux/amd64`，含 `org.evolabs.vtla.protocol=1`、`org.evolabs.vtla.embodiment`（`ar508_l20_bimanual.v1` 或 `ar508_o6_bimanual.v1`）、`org.evolabs.vtla.gpu-count`（`0` 或 `1`），默认全断网 `offline`（联网 `Online / API` 需显式声明 `org.evolabs.vtla.network="internet"`），并声明非 root `USER` 与有效入口。
 - [ ] 运行时只写 `/tmp`；离线模型权重与分词器/处理器已全部打入镜像（联网 `Online / API` 适配器见 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)）。
 - [ ] WebSocket 首帧 `metadata` 字段完整、跨连接字节完全恒定，且不含任何密钥或宿主敏感路径。
 - [ ] 新连接或 `vtla.episode_id` 变化时清空跨集隐状态，动作满足 30 Hz `absolute_joint_position_rad` 合同维度与有限值要求。

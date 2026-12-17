@@ -14,7 +14,7 @@ from ..geometry import quat_to_matrix, sustained, world_to_local
 from .catalog import SceneTask, load_scene_task
 from .evidence import Evidence, MissingEvidence, angles, axis, vector
 
-JUDGE_VERSION = "seven-scene-0.3.1"
+JUDGE_VERSION = "seven-scene-0.3.2"
 REPORT_SCHEMA = "evolabs.vtla_bench.scene_report.v1"
 
 
@@ -40,6 +40,7 @@ def scene_verdict(payload):
         candidates = (
             violations[0].get("name") if violations else None,
             missing[0] if missing else None,
+            (payload.get("protocol_fault") or {}).get("reason"),
             payload.get("abort_reason"),
         )
         reason = next((item for item in candidates if item), None)
@@ -516,7 +517,7 @@ def _s5_tactile(e, start, left, right, overlap):
 
 
 def _s6(e):
-    """VBD 薄壳软纸杯单右手套叠：轻柔抓取杯 A，不捏瘪，抬起对准并套入杯 B，松手双杯直立稳态。"""
+    """VBD 薄壳软纸杯双手空中套叠：左手持杯 B 抬起悬停，右手抓 VBD 杯 A 空中套入并撤离，左手将叠杯稳放回桌面。"""
     r = e.spec.data["rules"]
     m = e.metrics
     t = e.r.truth
@@ -545,11 +546,15 @@ def _s6(e):
 
     r_force = e.hand_force("right", "target")
     r_pads = e.pad_count("right", "target")
-    in_hand = (r_pads >= e.spec.common["min_contact_pads"]) & (r_force > e.spec.common["contact_n"])
+    r_in_hand = (r_pads >= e.spec.common["min_contact_pads"]) & (r_force > e.spec.common["contact_n"])
+    l_force = e.hand_force("left", "base")
+    l_pads = e.pad_count("left", "base")
+    l_in_hand = (l_pads >= e.spec.common["min_contact_pads"]) & (l_force > e.spec.common["contact_n"])
     table_support = e.support()
 
-    grasp = e.stage("grasp", in_hand, e.spec.common["contact_hold_s"])
-    lifted_mask = in_hand & ~table_support & ((a_zmin - table_z) >= r["lift_m"])
+    grasp = e.stage("grasp", r_in_hand & l_in_hand, e.spec.common["contact_hold_s"])
+    b_lifted = l_in_hand & ((b_zmin - table_z) >= r.get("base_lift_m", 0.04))
+    lifted_mask = r_in_hand & b_lifted & ~table_support & ((a_zmin - b_zmin) >= r["lift_m"])
     lift = e.stage("lift", lifted_mask, r["hold_s"])
     align_mask = lifted_mask & (xy_sep <= r["align_xy_m"])
     align = e.stage("align", align_mask, r["hold_s"])
@@ -559,10 +564,13 @@ def _s6(e):
         & (dz_bottom <= r["nest_dz_max_m"])
         & (min_upright >= r["upright_cos_min"])
     )
-    nest = e.stage("nest", nested_geom, r["hold_s"])
+    nest = e.stage("nest", nested_geom & b_lifted, r["hold_s"])
+    on_table_b = (b_zmin - table_z) <= 0.015
     released_settled = (
         nested_geom
+        & on_table_b
         & ~e.contact("right", "target")
+        & ~e.contact("left", "base")
         & e.stable("target")
         & e.stable("base")
         & (overall_def <= r["residual_deform_m"])
@@ -573,9 +581,8 @@ def _s6(e):
     e.violation("cup_crushed", wall_def > r["max_wall_deform_m"])
     e.violation("cup_rim_crushed", rim_def > r["max_rim_deform_m"])
     e.violation("cup_base_crushed", base_def > r["max_base_deform_m"])
-    e.violation("cup_overgrip", r_force > r["max_grip_force_n"])
+    e.violation("cup_overgrip", (r_force > r["max_grip_force_n"]) | (l_force > r["max_grip_force_n"]))
     e.violation("cup_toppled", min_upright < r["upright_cos_min"])
-    e.violation("base_cup_displaced", base_drift > r["base_drift_m"])
     if grasp is not None and float(wall_def.max()) < r["min_wall_deform_m"]:
         e.violation("no_soft_deformation", np.ones(e.n, dtype=bool))
 
@@ -585,7 +592,7 @@ def _s6(e):
     m["residual_deform_m"] = float(overall_def[-1])
     m["nest_xy_error_m"] = float(xy_sep[rel]) if rel is not None else float(xy_sep[-1])
     m["nest_bottom_dz_m"] = float(dz_bottom[rel]) if rel is not None else float(dz_bottom[-1])
-    m["base_cup_drift_m"] = float(base_drift.max())
+    m["base_cup_drift_m"] = float(base_drift[-1])
     m["min_upright_cos"] = float(min_upright.min())
 
 
@@ -643,10 +650,19 @@ def _s7(e):
     obs_time = capture_ticks.astype(np.float64) * e.dt
     pre_touch_motion = None
     close_latency = None
+    phys_touch_mask = r_force > e.spec.common["contact_n"]
+    phys_touch_steps = max(1, math.ceil(r["tactile_hold_s"] / e.dt - 1e-9))
+    phys_touch_hit = np.flatnonzero(sustained(phys_touch_mask, phys_touch_steps))
+    t_phys_touch = (
+        float(e.time[_run_start(phys_touch_mask, int(phys_touch_hit[0]))])
+        if phys_touch_hit.size
+        else None
+    )
     if touch is not None:
         t_touch_start = float(e.time[_run_start(touch_mask, touch)])
         m["first_touch_s"] = t_touch_start
-        pre_mask = (obs_time >= t_touch_start - r["quiet_window_s"]) & (obs_time <= t_touch_start)
+        t_quiet_end = min(t_touch_start, t_phys_touch) if t_phys_touch is not None else t_touch_start
+        pre_mask = (obs_time >= t_quiet_end - r["quiet_window_s"]) & (obs_time <= t_quiet_end)
         if np.count_nonzero(pre_mask) >= 2:
             q_pre = q_obs[pre_mask]
             pre_touch_motion = float(np.max(np.abs(q_pre - q_pre[0])))
@@ -701,7 +717,8 @@ def _s7(e):
         r["settle_s"],
     )
 
-    e.violation("ball_crushed", ball_def > r["max_ball_deform_m"])
+    crush_steps = max(1, math.ceil(0.05 / e.dt))
+    e.violation("ball_crushed", sustained(ball_def > r["max_ball_deform_m"], crush_steps))
     e.violation("ball_overgrip", r_force > r["max_grip_force_n"])
     if grasp is not None and float(ball_def.max()) < r["min_ball_deform_m"]:
         e.violation("no_soft_deformation", np.ones(e.n, dtype=bool))
@@ -736,9 +753,10 @@ def scene_judge_hash(spec):
     return hashlib.sha256((JUDGE_VERSION + source_hash + spec.spec_sha256).encode()).hexdigest()
 
 
-def judge_scene(record, spec: SceneTask | None = None):
+def judge_scene(record, spec: SceneTask | None = None, *, attempt=None):
     spec = spec or load_scene_task(record.meta["task_id"])
     judge_hash = scene_judge_hash(spec)
+    attempt = attempt or {}
     result = {
         "report_schema": REPORT_SCHEMA,
         "episode_uuid": record.episode_uuid,
@@ -759,6 +777,10 @@ def judge_scene(record, spec: SceneTask | None = None):
             record.manifest.get("evaluation", {}).get("condition_id", "unspecified")
         ),
         "instance_id": record.manifest.get("evaluation", {}).get("instance_id"),
+        "attempt_index": attempt.get("attempt_index", 0),
+        "retry_count": attempt.get("retry_count", 0),
+        "request_sha256": attempt.get("request_sha256"),
+        "platform_fault_attempts": attempt.get("platform_fault_attempts", 0),
         "leaderboard_eligible": False,
         "score": scorecard(spec, {"outcome": "insufficient_evidence"}),
         "safety_status": "unverified",
@@ -773,6 +795,14 @@ def judge_scene(record, spec: SceneTask | None = None):
             "teleop_not_model_result",
         ],
     }
+    # 模型已经违反协议时，当集失败先于证据完整性判断；否则缺失的触觉/真值会把 policy_fault
+    # 错记成 insufficient_evidence 并移出分母。原始归因来自录制事件，不由 judge 重新推断。
+    if record.status == "policy_fault":
+        fault = next((event.get("fault") for event in reversed(record.events)
+                      if event.get("name") == "policy_fault" and isinstance(event.get("fault"), dict)), None)
+        result.update(outcome="policy_fault", success=False, protocol_fault=fault)
+        result["score"] = scorecard(spec, result)
+        return SceneResult(result)
     try:
         errors = validate_episode(record)
         if errors:
@@ -812,7 +842,7 @@ def judge_scene(record, spec: SceneTask | None = None):
     try:
         for hand in spec.data["hands"]:
             force = e.hand_force(
-                hand, "base" if spec.evaluator == "s4_bimanual_screw" and hand == "left" else "target"
+                hand, "base" if spec.evaluator in ("s4_bimanual_screw", "s6_vbd_cup_stack") and hand == "left" else "target"
             )
             e.add_series(hand + "_force", force, "N")
             e.metrics[hand + "_peak_force_n"] = float(force.max())
@@ -871,8 +901,6 @@ def judge_scene(record, spec: SceneTask | None = None):
         }
         if any(v["name"] in safety_limits for v in e.violations):
             result["safety_status"] = "violated"
-    elif record.status == "policy_fault":
-        result.update(outcome="policy_fault")
     elif record.meta.get("abort_reason") in ("user_stop", "stop_requested", "max_control_steps"):
         result.update(outcome="stopped")
     elif e.missing:
@@ -895,7 +923,9 @@ _SAFETY_LIMIT_VIOLATIONS = frozenset({
 
 
 def scorecard(spec, result):
-    """``60·S + 30·P + 10·S·Q``；违规强制 ``S=0``（拿不到 60 分成功分与 10 分质量分），但按折扣保留已完成阶段进度分 ``30·P`` 以区分模型能力。"""
+    """``60·S + 30·P + 10·S·Q``；policy_fault 是 S=0 的已评分失败；违规强制 ``S=0``（拿不到 60 分成功分与 10 分质量分），但按折扣保留已完成阶段进度分 ``30·P`` 以区分模型能力。"""
+    if result["outcome"] == "policy_fault":
+        return {"value": 0.0, "status": "policy_fault", "S": 0, "P": 0.0, "Q": None, "terms": {}}
     if result["outcome"] not in ("passed", "failed"):
         return {"value": None, "status": "unscored", "S": None, "P": None, "Q": None, "terms": {}}
     weights = spec.data["stage_weights"]

@@ -1,9 +1,9 @@
 # Luban Arena（鲁班擂台）参赛者技术规格
 
-版本：`seven-scene-0.3.1`  
+版本：`seven-scene-0.3.2`  
 容器推理协议：`evolabs.vtla.policy.v1`  
 当前主赛道本体合同：`ar508_l20_bimanual.v1`（46-DoF）与 `ar508_o6_bimanual.v1`（26-DoF）统一多灵巧手赛道  
-当前规则与判分锚点：`seven-scene-0.3.1`（`judge_hash = 9b843cc44fdd0726`）
+当前规则与判分锚点：`seven-scene-0.3.2`（`judge_hash = 2fa1eb0eba036454`）
 
 本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
 
@@ -19,7 +19,7 @@
 | 协议标签 | 必须声明 `org.evolabs.vtla.protocol=1`。 |
 | 本体标签 | 必须声明 `org.evolabs.vtla.embodiment=ar508_l20_bimanual.v1`（紧凑型双手合同 `ar508_o6_bimanual.v1` 及单手合同 `ar508_l20_right.v1` / `ar508_o6_right.v1` 按对应赛道公告开放）。 |
 | GPU 标签 | `org.evolabs.vtla.gpu-count` 可选，缺省为 `1`；允许值为 `0`（纯 CPU / Agent API 适配器）或 `1`（单卡 GPU），超出平台上限返回预检/调度拒绝。`org.evolabs.vtla.gpu-memory-gb` 可选（正有限数，表示最低显存 GB）。 |
-| 网络模式标签 | `org.evolabs.vtla.network` 可选，允许值为 `"offline"`（全断网沙箱）或 `"internet"`（受控公网出网 `Online / API` 模式，排行榜自动显示 `Online / API` 徽标）；填其他值在静态预检阶段拒绝（`image_network_label_invalid`）。 |
+| 网络模式标签 | `org.evolabs.vtla.network` 可选，允许值为 `"offline"`（**默认**，全断网沙箱）或 `"internet"`（需显式声明以启用受控公网出网 `Online / API` 模式，排行榜自动显示 `Online / API` 徽标）；填其他值在静态预检阶段拒绝（`image_network_label_invalid`）。 |
 | 用户与入口 | 必须声明非 root `USER`（禁止 UID `0` / `root`，推荐 `65532:65532`），并提供有效 `ENTRYPOINT` 或 `CMD`；服务监听 `0.0.0.0:${VTLA_PORT}`（缺省 `8000`）。 |
 | 镜像体积 | 解压后层大小总和上限为 **30 GB**（`30,000,000,000` bytes）。 |
 | 文件系统与权限 | 托管沙箱强制 `readOnlyRootFilesystem: true`、`runAsNonRoot: true`、`runAsUser: 65532`、`allowPrivilegeEscalation: false`、`capabilities.drop: ["ALL"]`、`seccompProfile: RuntimeDefault`；仅挂载 `/tmp` 可写。 |
@@ -85,8 +85,8 @@
 | **S3** | `s3_blind_insertion` | MJWarp 2000Hz | 全黑相机遮挡下靠触觉探孔完成精密轴孔插入。 |
 | **S4** | `s4_bimanual_screw` | MJWarp 2000Hz | 左手稳持瓶身、右手协同旋拧瓶盖至脱离并保持不掉落。 |
 | **S5** | `s5_tactile_handover` | MJWarp 2000Hz | 双手空中交接短棒：接收手未建立稳固接触前递送手不得提前松开。 |
-| **S6** | `s6_vbd_cup_stack` | Newton VBD 200Hz | 双薄壳柔性纸杯轻柔抓取、对准、套叠与释放，严禁捏瘪杯壁（启用 `vbd_soft_contact=True` 闭环软接触触觉反馈，与公开训练集一致）。 |
-| **S7** | `s7_vbd_blind_ball_grasp` | Newton 1.5.1 VBD 200Hz | 穿过三层 90 根真实物理弹簧硅胶刷毛盲盒帘幕（抓起前全视角球体可见像素占比 `<= 0.05%`）盲探抓取高顺应性软球并转移放稳，严禁碰前闭合或过度挤压形变（`vbd_soft_contact=True`）。 |
+| **S6** | `s6_vbd_cup_stack` | Newton VBD 200Hz | 双薄壳柔性纸杯**双手空中套叠**：左手稳持杯 B 抬起悬停，右手轻捏 VBD 纸杯 A 在 `[0.4 mm, 12.0 mm]` 侧壁形变窗与 `20 N` 双手握力上限内完成空中同轴套叠并放回桌面稳态（启用 `vbd_soft_contact=True` 闭环软接触触觉反馈，与公开训练集一致）。 |
+| **S7** | `s7_vbd_blind_ball_grasp` | Newton 1.5.1 VBD 200Hz | 穿过三层 90 根真实物理弹簧硅胶刷毛盲盒帘幕（抓起前全视角球体可见像素占比 `<= 0.05%`）盲探抓取高顺应性软球并转移放稳，严禁碰前闭合或持续 `>= 50 ms` 过度挤压形变（`vbd_soft_contact=True` + `0.2 N` 触觉死区）。 |
 
 全部任务的精确参数、阶段定义与指标说明见源码真源 [`src/vtla_bench/benchmark/config/scene_suites/manipulation_v1.yaml`](../src/vtla_bench/benchmark/config/scene_suites/manipulation_v1.yaml)。
 
@@ -99,7 +99,7 @@
 | `platform_failed` | 仿真器、节点抢占、调度器重启或基础设施瞬态异常：由调度器自动按逐字节相同的冻结请求重排整单（最多尝试 `attempt 0/1/2` 共 3 次）；若耗尽转为 `failed: platform_retry_exhausted` 则**自动退回参赛者当日配额**。 |
 | `insufficient_evidence` / `unverified` | 判分证据缺失：该集标记为 `unverified`；整单必须满足 **`n_unverified == 0` 且完整完成 35 集**才具备正式上榜资格（`leaderboard_eligible = true`）。 |
 
-## 7. 计分规则与物理安全规范（`seven-scene-0.3.1`）
+## 7. 计分规则与物理安全规范（`seven-scene-0.3.2`）
 
 权威实现见 [`src/vtla_bench/benchmark/scenes/judge.py`](../src/vtla_bench/benchmark/scenes/judge.py)（`scorecard()`）：
 
@@ -131,13 +131,13 @@ score = 60 × S + 30 × P + 10 × S × Q
 1. `image_digest`（`sha256:<64位小写hex>`）
 2. `contract_version`（`ar508_l20_bimanual.v1` 或 `ar508_o6_bimanual.v1`，按镜像声明的 `org.evolabs.vtla.embodiment` 绑定）
 3. `suite_version`（如 `l20-bimanual-v1.1-hidden@2026-12`）
-4. `judge_hash`（`9b843cc44fdd0726`）
+4. `judge_hash`（`2fa1eb0eba036454`）
 
 同一参赛者多次上榜时，主榜单默认展示该账号的最高分记录（`account_best`），展开行可查看完整 7 场景分项诊断。
 
 ## 9. 隐藏测试集与防泄露保证
 
-- **确定性 HMAC 种子派生**：受控密钥通过 `HMAC-SHA256` 为 35 个评测 slot 派生 31 位隐藏仿真种子，与公开训练集的 350 条演示完全独立、零重合。
+- **确定性 HMAC 种子派生**：受控密钥通过 `HMAC-SHA256` 为 35 个评测 slot 派生 31 位隐藏仿真种子，与公开训练集的 350 条演示及 GHCR 本地评测镜像（`ghcr.io/luban-arena/vtla-sim:v1.3`）使用的公开开发种子（`20261..20265`）完全独立、零重合。
 - **活跃期零泄露**：隐藏集 Secret 仅只读挂载于评测容器（绝不进入策略容器）；`offline` 策略容器全程断网隔离，`internet`（`Online / API`）策略容器严格阻断全部私网、云元数据与平台控制面访问；策略容器首帧连接后的运行期标准输出一律截断不外传；公开 API 仅返回聚合分数与分项统计，绝不暴露隐藏种子或逐集原始轨迹。
 
 ## 10. 提交配额与公平调度

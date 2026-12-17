@@ -32,7 +32,7 @@ modelscope download --dataset luban-arena/vtla-bench-dataset \
 modelscope download --dataset luban-arena/vtla-bench-dataset \
   --include "o6/*" --local_dir ./vtla_data_o6
 
-# Unzip S1–S7 archives under ./vtla_data/ (L20, 31.57 GiB) and ./vtla_data_o6/o6/ (O6, 21.96 GiB), then verify:
+# Unzip S1–S7 archives under ./vtla_data/ (L20, 31.85 GiB) and ./vtla_data_o6/o6/ (O6, 21.87 GiB), then verify:
 python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
 python3 scripts/verify_dataset.py --data-root ./vtla_data_o6 --expected-dof 26
 
@@ -142,5 +142,15 @@ docker build -f baselines/diffusion/Dockerfile.diffusion \
 docker run --rm -d --name vtla-test --gpus all --network none --read-only --tmpfs /tmp \
   -p 8000:8000 my-act-touch:v4
 python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tactile
+
+# Optional: run full local S1–S7 closed-loop evaluation on public dev seeds (no leaderboard upload needed)
+docker run --rm --gpus all --network host \
+  -v "$PWD/vtla_eval_out:/out" \
+  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  -m vtla_s1_s7_eval.local_eval \
+  --policy-url ws://127.0.0.1:8000 \
+  --embodiment ar508_l20_bimanual.v1 \
+  --tasks all --episodes 5 --out /out
+
 docker rm -f vtla-test
 ```

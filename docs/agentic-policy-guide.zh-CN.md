@@ -14,13 +14,13 @@ VTLA-Bench 评测沙箱对参赛容器内部架构完全黑盒，不限定算法
 
 评测沙箱支持两种合规运行模式，在主榜同台排名并通过徽标透明区分：
 
-1. **受控联网模式（`Online / API`，适合外部大模型 / 云端 Agent API）**：
-   - 在 Dockerfile 声明 `LABEL org.evolabs.vtla.network="internet"`（平台开启公网出网开关时的默认模式），容器无需打包大模型权重（支持 `org.evolabs.vtla.gpu-count="0"` 纯 CPU 极轻量适配器），允许访问公网 IPv4 HTTPS API，同时由 `net-lockdown` 严格封禁一切私网、K8s、云元数据与平台控制面地址。
+1. **全离线容器模式（`Offline`，默认模式，适合本地权重与高频闭环 Agent）**：
+   - **所有未显式声明网络标签或声明 `LABEL org.evolabs.vtla.network="offline"` 的镜像均默认运行于全断网沙箱**，评测 Pod 仅放行回环 `lo`，完全阻断外网流量（无 `Online / API` 徽标，单步超时 **`30 s`**）。
+   - 将本地轻量 VLM/LLM（如量化后的 Qwen2.5-VL-3B/7B、SmolVLM2 等）与规划器、技能库、IK / 触觉闭环控制器**一起打包进同一个 Docker 镜像**，在容器内部通过同进程或 `127.0.0.1` 完成调用。
+2. **受控联网模式（`Online / API`，需显式开启，适合外部大模型 / 云端 Agent API）**：
+   - 在 Dockerfile **显式声明 `LABEL org.evolabs.vtla.network="internet"`** 即可申请启用受控公网出网，容器无需打包大模型权重（支持 `org.evolabs.vtla.gpu-count="0"` 纯 CPU 极轻量适配器），允许访问公网 IPv4 HTTPS API，同时由 `net-lockdown` 严格封禁一切私网、K8s、云元数据与平台控制面地址。
    - 单步推理超时自动放宽至 **`120 s`**，成绩进入主榜并自动标注 **`Online / API`** 徽标。
    - **完整教程与零 GPU 异步适配器模板**见 **[agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)** 与 [`starter/agent_api/`](../starter/agent_api/)。
-2. **全离线容器模式（`Offline`，适合本地权重与高频闭环 Agent）**：
-   - 在 Dockerfile 声明 `LABEL org.evolabs.vtla.network="offline"`，评测 Pod 仅放行回环 `lo`，完全阻断外网流量（无 `Online / API` 徽标，单步超时 **`30 s`**）。
-   - 将本地轻量 VLM/LLM（如量化后的 Qwen2.5-VL-3B/7B、SmolVLM2 等）与规划器、技能库、IK / 触觉闭环控制器**一起打包进同一个 Docker 镜像**，在容器内部通过同进程或 `127.0.0.1` 完成调用。
 
 ---
 
@@ -318,11 +318,12 @@ vtla-policy-check my-agentic-vtla:v1 \
 
 确认输出全部通过（镜像体积 ≤ 30 GB、非 root、断网无异常、两次握手 metadata SHA-256 一致、动作维度与有限值合规、p95/max 延迟远低于 30 s）。
 
-### Step 2：下载官方训练数据与公开仿真资产
-全量 7 任务双构型轨迹（`S1–S7`，L20 350 集 `31.57 GiB` + O6 350 集 `21.96 GiB`，共 700 集）与公开 OpenUSD / VBD 触觉仿真资产（机器人 USD、10 指四面体弹性体网格 `l20_vbd_10fingers_medium.npz` 与桌面道具 USD）均已公开发布：
+### Step 2：下载官方训练数据、公开仿真资产与本地闭环评测镜像
+全量 7 任务双构型轨迹（`S1–S7`，L20 350 集 `31.85 GiB` + O6 350 集 `21.87 GiB`，共 700 集）、公开 OpenUSD / VBD 触觉仿真资产（机器人 USD、10 指四面体弹性体网格 `l20_vbd_10fingers_medium.npz` 与桌面道具 USD）以及本地 S1–S7 闭环仿真评测镜像均已公开发布：
 - **训练数据集（Hugging Face）**：[https://huggingface.co/datasets/luban-arena/vtla-bench-dataset](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
 - **训练数据集（ModelScope 镜像）**：[https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 - **公开仿真与 VBD 触觉资产（Hugging Face）**：[https://huggingface.co/datasets/luban-arena/vtla-bench-assets](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
+- **本地闭环评测镜像（GHCR，免登录）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.3`（运行 `-m vtla_s1_s7_eval.local_eval --policy-url ws://127.0.0.1:8000 --embodiment ar508_l20_bimanual.v1 --tasks all --episodes 5 --out /out`，支持公开开发种子本地调优）
 
 ```bash
 # 方式 A：通过 Hugging Face 下载数据集与公开仿真资产

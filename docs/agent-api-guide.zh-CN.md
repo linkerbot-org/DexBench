@@ -29,14 +29,14 @@ Luban Arena 现已**开放评测策略容器的受控公网出网能力（`Onlin
 
 | 项目 | 规格说明 |
 | --- | --- |
-| **公网出网** | 默认支持（推荐显式声明 `LABEL org.evolabs.vtla.network="internet"`）；放行公网 IPv4 TCP/UDP/HTTPS，内置公共 DNS 解析 |
+| **公网出网** | **默认严格断网（`offline`）**；如需开启联网模式，必须在 Dockerfile 显式声明 `LABEL org.evolabs.vtla.network="internet"`。开启后放行公网 IPv4 TCP/UDP/HTTPS，内置公共 DNS 解析 |
 | **内网与平台隔离** | `net-lockdown` 强制封禁全部私有网段、CGNAT、链路本地/云实例元数据网段（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`100.64.0.0/10`、`169.254.0.0/16` 等）及平台控制面地址，并执行出网自检探针；IPv6 全禁 |
 | **榜单展示** | 与离线本地模型**同主榜排名**，排行榜自动标注 **`Online / API`** 徽标 |
 | **零 GPU 支持** | 推荐声明 `org.evolabs.vtla.gpu-count="0"`（不占用策略侧 GPU，分配独立 CPU/内存资源） |
 | **单步推理超时** | 联网模式单步推理预算自动放宽至 **`120 s`**（纯离线模式为 `30 s`） |
 | **启动 / 单集 / 总超时** | 启动至首帧握手 `600 s`；单集墙钟上限 `1800 s`；整单作业上限 `6 h` |
 | **并发评测** | S1–S7 评测器默认开启 **`4` 路任务组并发**，同时向 `ws://127.0.0.1:8000` 发起独立 WebSocket 连接 |
-| **纯离线回退** | 如需严格全断网评审（无 `Online / API` 徽标），在 Dockerfile 添加 `LABEL org.evolabs.vtla.network="offline"` |
+| **默认离线策略** | 未声明 `org.evolabs.vtla.network` 或声明 `"offline"` 的镜像均默认运行于全断网沙箱（无 `Online / API` 徽标，单步超时 `30 s`） |
 
 ---
 
@@ -146,6 +146,16 @@ docker run --rm -d --name agent-smoke \
   "${REGISTRY}/${PROJECT}/${REPO}:${TAG}"
 
 python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tactile
+
+# （可选）使用公开 GHCR 镜像对远程 Agent API 进行本地全量/单场景闭环评测（放宽单步超时至 120 s）
+docker run --rm --gpus all --network host \
+  -v "$PWD/vtla_eval_out:/out" \
+  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  -m vtla_s1_s7_eval.local_eval \
+  --policy-url ws://127.0.0.1:8000 \
+  --embodiment ar508_l20_bimanual.v1 \
+  --tasks s1,s7 --episodes 2 --request-timeout-s 120 --out /out
+
 docker rm -f agent-smoke
 ```
 

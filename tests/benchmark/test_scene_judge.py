@@ -392,3 +392,82 @@ def test_summary_reports_each_ood_factor_drop_against_in_distribution(tmp_path):
     assert drops[("ood.mass_friction", "masked")]["drop"] == pytest.approx(0.0)
     # 触觉依赖度仍只在同一分布内配对
     assert {t["distribution"] for t in summary["tactile_dependence"]} == {"id", "ood.mass_friction"}
+
+
+def test_policy_fault_is_a_scored_failure_even_without_complete_evidence(tmp_path):
+    r = fixture("s1_grasp_slip_recovery", tmp_path)
+    del r.manifest["evaluation"]
+    r.meta["status"] = "policy_fault"
+    fault = {
+        "category": "policy_fault",
+        "scope": "episode",
+        "reason": "policy_action_not_finite",
+    }
+    r.events = [{"name": "policy_fault", "fault": fault}]
+    report = judge_scene(r).as_dict()
+    assert report["outcome"] == "policy_fault"
+    assert report["success"] is False
+    assert report["score"]["value"] == 0.0
+    assert report["score"]["status"] == "policy_fault"
+    assert report["verdict"] == {
+        "passed": False,
+        "status": "policy_fault",
+        "reason": "policy_action_not_finite",
+    }
+
+
+def test_summary_uses_only_final_attempt_and_counts_policy_faults(tmp_path):
+    passed = judge_scene(fixture("s1_grasp_slip_recovery", tmp_path)).as_dict()
+    first = copy.deepcopy(passed)
+    first.update(
+        outcome="platform_fault",
+        success=None,
+        score=None,
+        attempt_index=0,
+        retry_count=0,
+        request_sha256="b" * 64,
+    )
+    final = copy.deepcopy(passed)
+    final.update(
+        attempt_index=1,
+        retry_count=1,
+        request_sha256="b" * 64,
+        platform_fault_attempts=1,
+    )
+    r = fixture("s1_grasp_slip_recovery", tmp_path)
+    r.meta["status"] = "policy_fault"
+    r.events = [
+        {
+            "name": "policy_fault",
+            "fault": {"category": "policy_fault", "scope": "episode", "reason": "bad_action"},
+        }
+    ]
+    pf = judge_scene(r).as_dict()
+    pf["episode_uuid"] = "pf-1"
+    (group,) = summarize([final, first, pf])["groups"]
+    assert group["recorded"] == 2
+    assert group["evaluated"] == 2
+    assert group["successes"] == 1
+    assert group["n_policy_faults"] == 1
+    assert group["retry_count"] == 1
+    assert group["platform_fault_attempts"] == 1
+
+
+def test_seven_scene_032_combined_judge_hash_matches_production():
+    import hashlib
+    from vtla_bench.benchmark.scenes.judge import JUDGE_VERSION, scene_judge_hash
+
+    assert JUDGE_VERSION == "seven-scene-0.3.2"
+    tasks = [
+        "s1_grasp_slip_recovery",
+        "s2_inhand_reorient",
+        "s3_blind_insertion",
+        "s4_bimanual_screw",
+        "s5_tactile_handover",
+        "s6_vbd_cup_stack",
+        "s7_vbd_blind_ball_grasp",
+    ]
+    pairs = [[tid, scene_judge_hash(load_scene_task(tid))] for tid in tasks]
+    digest = hashlib.sha256(json.dumps(pairs, separators=(",", ":")).encode("utf-8")).hexdigest()[:16]
+    assert digest == "2fa1eb0eba036454"
+
