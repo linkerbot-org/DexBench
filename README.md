@@ -70,18 +70,6 @@ All official baselines are trained strictly offline on the public 350-episode da
 | **DiffPol-Vision** | L20 (`46-DoF`) | Vision + Proprio | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
 | **DiffPol-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
 
-### Archived `v1.0` Suite: `l20-bimanual-v1-hidden@2026-11` (`3×2` Matrix)
-
-| Model | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| *Scripted Oracle Ref* | *Privileged Simulation* | *95.3* | — | — | — | — | — | — | — |
-| **ACT-Vision** | Vision + Proprio | **10.199** | 0.00 | 1.20 | **1.57** | 0.45 | 4.65 | 3.45 | **60.07** |
-| **ACT-Touch** | Vision + Proprio + Tactile | **9.338** | **3.08** | **1.80** | 0.90 | **0.90** | **25.31** | **6.15** | 27.23 |
-| **SmolVLA-Touch** | Vision + Proprio + Tactile | **1.575** | **0.90** | **1.50** | 0.00 | 0.68 | **0.60** | 1.35 | **6.00** |
-| **SmolVLA-Vision** | Vision + Proprio | **1.543** | 0.00 | 0.60 | 0.00 | **1.12** | 0.00 | **5.33** | 3.75 |
-| **DiffPol-Touch** | Vision + Proprio + Tactile | **0.857** | 0.00 | 0.00 | **0.45** | 0.00 | 0.00 | **2.25** | 3.30 |
-| **DiffPol-Vision** | Vision + Proprio | **0.836** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | **2.25** | **3.60** |
-
 > **Key Takeaways & Arena Telemetry**:
 > - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`, `seven-scene-0.3.2`), **`ACT-Touch (L20)` (`3.664`) outperforms `ACT-Vision (L20)` (`2.046`) by +79% overall** (`S5: 11.85 vs. 1.20`, `S4: 2.25 vs. 0.90`, `S6: 2.25 vs. 1.57`, `S7: 4.95 vs. 4.65`), **`SmolVLA-Touch (O6)` (`1.671`) exceeds `SmolVLA-Vision (O6)` (`1.521`) by +10%** across `S1/S3/S4/S5/S6`, and **`ACT-Vision (O6)` (`5.578`)** achieves the first blind `S7` full episode completion (`1/5`, `S7: 27.12`) under the compact 26-DoF hand action space—yet all offline BC/VLA baselines still sit far below the scripted oracle (`95.0`), underscoring the headroom for contact-rich tactile control and embodied agents.
 > - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity, `0.2 N` tactile deadband, `50 ms` crush debounce, and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), embodiment badge (`L20` vs. `O6`), and network mode (`Offline` by default, or `Online / API` via explicit `org.evolabs.vtla.network="internet"` opt-in).
