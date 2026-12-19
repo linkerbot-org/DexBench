@@ -110,6 +110,7 @@ def main() -> None:
     ap.add_argument("--phase-clean-prior", action="store_true", help="Hold public-demo pre-load hand pose across random shock window [185..540] instead of time-smeared shock average")
     ap.add_argument("--mask-tactile", action="store_true", help="Zero out tactile inputs to Actor (proprio-only RL ablation; Critic unchanged)")
     ap.add_argument("--vision-align", action="store_true", help="Enable stage-wise visual approach/place prior alignment with realistic initial RGB localization noise")
+    ap.add_argument("--vis-grid-path", type=Path, default=None, help="Path to precomputed vis_ik_grid_s1.pt cache (avoids writing into read-only source dir)")
     ap.add_argument("--vis-noise-mm", type=float, default=1.5, help="Std (mm) of simulated initial RGB localization noise during training (real RTX error ~0.5mm)")
     ap.add_argument("--use-gru", action="store_true", help="Enable Recurrent GRU Actor for episode-long tactile slip-latch memory")
     ap.add_argument("--gru-hidden", type=int, default=192)
@@ -161,13 +162,16 @@ def main() -> None:
         mask_tactile=args.mask_tactile,
         vision_align=args.vision_align,
         vis_noise_m=args.vis_noise_mm / 1000.0,
+        vis_grid_path=args.vis_grid_path,
         seed=args.seed,
         decimation=decimation,
         max_steps=max_steps,
     )
     print(
         f"[VEC] S1VecResidualEnv(N={args.num_envs}, hist={args.hist_len}, "
-        f"hz={2000.0/decimation:.2f}, decim={decimation}, max_steps={max_steps}, seed={args.seed}) "
+        f"hz={2000.0/decimation:.2f}, decim={decimation}, phase_scale={env.phase_scale:.4f}, "
+        f"gamma={args.gamma}, lam={args.gae_lambda}, ema=({args.ema_beta_arm},{args.ema_beta_hand}), "
+        f"max_steps={max_steps}, seed={args.seed}) "
         f"ready in {time.perf_counter()-t_init0:.1f}s",
         flush=True,
     )
@@ -480,6 +484,7 @@ def main() -> None:
                 "_vision_align": bool(args.vision_align),
                 "_decimation": int(decimation),
                 "_control_hz": 2000.0 / float(decimation),
+                "_reward_phase_scaled": True,
                 "_ema_beta_vec": [float(args.ema_beta_arm)] * 7 + [float(args.ema_beta_hand)] * 6,
                 "span_mm": round(cur_span * 1000.0, 1),
                 "env_steps": it * T * N,

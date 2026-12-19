@@ -1202,8 +1202,9 @@ class S1VecResidualEnv:
     def step(
         self, raw_res_act: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict[str, Any]]:
-        """Execute one 28.57Hz (70-substep) residual control step across all N GPU envs."""
+        """Execute one residual control step (self.decimation physics substeps) across all N GPU envs."""
         nw = self.num_envs
+        ps = self.phase_scale  # 1.0 at 28.57Hz, 2/7 at 100Hz, 1/7 at 200Hz (keeps dense reward integral invariant!)
         mon = self._NewtonManager._s1_vec_mon
 
         # 1. Compute per-group EMA-smoothed residual (ultra-smooth arm preserves <=0.025m/s lift_ready & <=0.05m/s held!)
@@ -1331,20 +1332,22 @@ class S1VecResidualEnv:
         clean_fp = (~self.viol_force) & (~self.viol_pen)
 
         # --- Strictly-Positive Exponential Safety Shaping (ZERO suicide hack! Sharp gradient from 150N/10mm/4x -> clean!) ---
+        # Scale all per-step dense shaping terms by `ps = phase_scale` so episode reward integrals stay
+        # identical across 28.57 Hz / 100 Hz / 200 Hz relative to one-shot stage/clean-place jackpots.
         f_clean_score = torch.exp(-torch.clamp(f_hand_max - 14.0, min=0.0) / 14.0)
         p_clean_score = torch.exp(-torch.clamp(max_pen - 0.0012, min=0.0) / 0.0012)
         og_clean_score = torch.exp(-torch.clamp(budget_ratio - 1.15, min=0.0) / 0.45)
         # Earned ONLY when actively contacting the can (0.0 in free air -> avoiding can ALWAYS gets 0!)
         in_contact = n_can_pads >= 1
-        rew += in_contact.float() * (0.28 * f_clean_score + 0.32 * p_clean_score)
+        rew += in_contact.float() * ((0.28 * f_clean_score + 0.32 * p_clean_score) * ps)
 
-        # --- Stage 1: grasp (held sustained 0.10s = 3 steps) ---
+        # --- Stage 1: grasp (held sustained 0.10s) ---
         pre_grasp = ~self.st_grasp
         thumb_c = f_can_pad[:, 0] > 0.25
         opp_c = (f_can_pad[:, 1:4] > 0.25).any(dim=-1)
         safe_touch = (f_hand_max <= 22.0) & (max_pen <= 0.0022)
-        rew += (pre_grasp & thumb_c & opp_c & safe_touch).float() * 0.18
-        rew += (pre_grasp & (n_can_pads >= 2) & safe_touch).float() * 0.10
+        rew += (pre_grasp & thumb_c & opp_c & safe_touch).float() * (0.18 * ps)
+        rew += (pre_grasp & (n_can_pads >= 2) & safe_touch).float() * (0.10 * ps)
         self.cnt_grasp = torch.where(held, self.cnt_grasp + 1, torch.zeros_like(self.cnt_grasp))
         new_grasp = (~self.st_grasp) & (self.cnt_grasp >= self._steps_grasp)
         self.st_grasp = self.st_grasp | new_grasp
@@ -1355,15 +1358,15 @@ class S1VecResidualEnv:
         lift_delta = lift_clamped - self.prev_lift
         self.prev_lift = lift_clamped
         rew += torch.where(self.st_grasp & (~self.st_load) & held, 12.0 * lift_delta, torch.zeros_like(rew))
-        rew += (self.st_grasp & (~self.st_lift) & held).float() * (0.40 * og_clean_score)
+        rew += (self.st_grasp & (~self.st_lift) & held).float() * (0.40 * og_clean_score * ps)
         new_lift = self.st_grasp & (~self.st_lift) & (lift >= 0.05) & held
         self.st_lift = self.st_lift | new_lift
         rew += new_lift.float() * 8.0 + (new_lift & clean_fp).float() * 14.0
 
         # Pre-load grip budget shaping (huge strictly-positive exp bonus: pulls budget 4.0x -> 1.15-1.55x cleanly!)
         pre_load_air = self.st_lift & (self.load_state == 0) & airborne
-        rew += (pre_load_air & held).float() * (0.90 * og_clean_score)
-        rew += (self.lift_ready & (self.load_state == 0) & held & (budget_ratio <= 1.80)).float() * 0.25
+        rew += (pre_load_air & held).float() * (0.90 * og_clean_score * ps)
+        rew += (self.lift_ready & (self.load_state == 0) & held & (budget_ratio <= 1.80)).float() * (0.25 * ps)
 
         # --- Stage 3: load (applied & airborne) + huge positive bonus for NO overgrip_before_load ---
         new_load = self.st_lift & (~self.st_load) & (self.load_state == 1) & airborne
@@ -1398,7 +1401,7 @@ class S1VecResidualEnv:
 
         # Dense strictly-positive anti-slip & clean safety reward during shock
         slip_score = torch.exp(-torch.clamp(self.down_slip - 0.004, min=0.0) / 0.010)
-        rew += (during_load & held).float() * (0.25 * slip_score + 0.15 * clean_step.float())
+        rew += (during_load & held).float() * ((0.25 * slip_score + 0.15 * clean_step.float()) * ps)
 
         arrest_ok = self.st_load & held & (self.down_slip <= 0.020)
         self.cnt_arrest = torch.where(arrest_ok, self.cnt_arrest + 1, torch.zeros_like(self.cnt_arrest))
@@ -1409,11 +1412,11 @@ class S1VecResidualEnv:
         rew += (new_arrest & (~self.viol_overgrip)).float() * 16.0
         rew += (new_arrest & clean_all).float() * (26.0 + 10.0 * slip_qual)
 
-        # --- Stage 5: lift_hold (lift >= 0.15m & held sustained 2.00s = 58 steps after arrest) ---
+        # --- Stage 5: lift_hold (lift >= 0.15m & held sustained 2.00s after arrest) ---
         hold_ok = self.st_arrest & (lift >= 0.15) & held
         self.cnt_hold = torch.where(hold_ok, self.cnt_hold + 1, torch.zeros_like(self.cnt_hold))
-        rew += (self.st_arrest & (~self.st_lift_hold) & hold_ok).float() * 0.08
-        rew += (self.st_arrest & (~self.st_lift_hold) & hold_ok & clean_all & clean_step).float() * 0.14
+        rew += (self.st_arrest & (~self.st_lift_hold) & hold_ok).float() * (0.08 * ps)
+        rew += (self.st_arrest & (~self.st_lift_hold) & hold_ok & clean_all & clean_step).float() * (0.14 * ps)
         new_hold = self.st_arrest & (~self.st_lift_hold) & (self.cnt_hold >= self._steps_hold)
         self.st_lift_hold = self.st_lift_hold | new_hold
         rew += new_hold.float() * 8.0 + (new_hold & clean_all).float() * 14.0
@@ -1424,12 +1427,12 @@ class S1VecResidualEnv:
         pad_progress = self.prev_pad_dist - pad_dist
         self.prev_pad_dist = pad_dist
         rew += torch.where(self.st_lift_hold & (~self.st_place) & held, 10.0 * pad_progress, torch.zeros_like(rew))
-        rew += (self.st_lift_hold & (~self.st_place) & held & clean_all & clean_step).float() * 0.12
+        rew += (self.st_lift_hold & (~self.st_place) & held & clean_all & clean_step).float() * (0.12 * ps)
         new_trans = self.st_lift_hold & (~self.st_transport) & (travel_xy >= 0.25) & held
         self.st_transport = self.st_transport | new_trans
         rew += new_trans.float() * 10.0 + (new_trans & clean_all).float() * 15.0
 
-        # --- Stage 7: place (can inside target_pad ±0.052m XY & settled z on pad for 2.0s = 58 steps) ---
+        # --- Stage 7: place (can inside target_pad ±0.052m XY & settled z on pad for 2.0s) ---
         in_pad_xy = (torch.abs(can_pos[:, 0] - self.pad_pos[:, 0]) <= 0.052) & (
             torch.abs(can_pos[:, 1] - self.pad_pos[:, 1]) <= 0.052
         )
@@ -1437,8 +1440,8 @@ class S1VecResidualEnv:
         can_spd = torch.linalg.norm(can_vel, dim=-1)
         in_pad_region = in_pad_xy & (can_dz_pad >= 0.035) & (can_dz_pad <= 0.095) & (can_spd <= 0.04) & on_support
         self.cnt_place = torch.where(self.st_transport & in_pad_region, self.cnt_place + 1, torch.zeros_like(self.cnt_place))
-        rew += (self.st_transport & (~self.st_place) & in_pad_region).float() * 0.14
-        rew += (self.st_transport & in_pad_region & (n_can_pads == 0) & clean_step).float() * 0.22
+        rew += (self.st_transport & (~self.st_place) & in_pad_region).float() * (0.14 * ps)
+        rew += (self.st_transport & in_pad_region & (n_can_pads == 0) & clean_step).float() * (0.22 * ps)
         new_place = self.st_transport & (~self.st_place) & (self.cnt_place >= self._steps_place)
         self.st_place = self.st_place | new_place
         rew += new_place.float() * 20.0
@@ -1452,7 +1455,7 @@ class S1VecResidualEnv:
 
         # Only true drop & tiny smoothness reg are negative (suicide hack mathematically impossible!)
         rew -= new_drop.float() * 3.0
-        rew -= 0.015 * delta_res.pow(2).sum(dim=-1) + 0.001 * res_r.pow(2).sum(dim=-1)
+        rew -= 0.015 * delta_res.pow(2).sum(dim=-1) + (0.001 * ps) * res_r.pow(2).sum(dim=-1)
 
         # Episode termination: completed place, true physics explosion, dropped/knocked-can, or max_steps
         q_now_all = self._env.robot.data.joint_pos.torch
