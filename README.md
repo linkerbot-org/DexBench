@@ -50,32 +50,36 @@ Each episode is scored on `[0, 100]`:
 
 ---
 
-## Official Baselines (Live Blind Evaluation at `bench.luban.tech`)
+## Official Baselines & Live Standings (`bench.luban.tech`)
 
-All official baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with matched architectures and regularization for Vision vs. Vision+Touch ablations. All 12 baseline submissions run in air-gapped **`Offline`** mode (the default unless `LABEL org.evolabs.vtla.network="internet"` is explicitly declared). Live scores are tracked at https://bench.luban.tech.
+All 12 official BC/VLA baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with matched architectures and regularization for Vision vs. Vision+Touch ablations, running in air-gapped **`Offline`** mode (the default unless `LABEL org.evolabs.vtla.network="internet"` is explicitly declared). Three additional O6 **Robot-Use Agent (RUA)** submissions (`Offline` rule-scheduled hybrid and `Online / API` VLM-guided controllers) are evaluated on the same hidden suite (`seven-scene-0.3.2`, `judge_hash = 2fa1eb0eba036454`). Live standings are tracked at https://bench.luban.tech.
 
 ### Active Unified Multi-Hand Suite: `l20-bimanual-v1.1-hidden@2026-12` (`L20 · 46-DoF` & `O6 · 26-DoF`)
 
 `v1.1` unifies **LinkerHand L20 (`ar508_l20_bimanual.v1`, 46-DoF)** and **LinkerHand O6 (`ar508_o6_bimanual.v1`, 26-DoF)** evaluation under a single active suite (`seven-scene-0.3.2`, `judge_hash = 2fa1eb0eba036454`), aligns bimanual airborne cup-nesting (`S6`), dynamic any-can target binding (`S1`), `TabletopAuthority` collision hygiene, and upgrades `S7` to a **zero-clipping 90-bristle dynamic spring-hinge silicone mystery-box curtain** (`Newton 1.5.1 SolverVBD`, audited `<= 0.024%` pre-lift ball RGB visibility across all 3 cameras):
 
-| Model | Embodiment | Modalities | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| *Scripted Oracle Ref* | *L20 / O6* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
-| **ACT-Vision** | O6 (`26-DoF`) | Vision + Proprio | **5.578** | **3.15** | 1.50 | **1.80** | **1.35** | **1.88** | **2.25** | **27.12** *(1/5)* |
-| **ACT-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **3.664** | 2.55 | 0.90 | **0.90** | **2.25** | **11.85** | **2.25** | 4.95 |
-| **ACT-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **3.279** | 2.77 | **1.80** | 0.90 | 1.12 | 1.35 | **2.25** | 12.75 |
-| **ACT-Vision** | L20 (`46-DoF`) | Vision + Proprio | **2.046** | **3.30** | **1.80** | **0.90** | 0.90 | 1.20 | 1.57 | 4.65 |
-| **DiffPol-Vision** | O6 (`26-DoF`) | Vision + Proprio | **2.046** | 0.60 | **1.80** | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
-| **SmolVLA-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
-| **SmolVLA-Vision** | O6 (`26-DoF`) | Vision + Proprio | **1.521** | 0.75 | **1.80** | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
-| **SmolVLA-Vision** | L20 (`46-DoF`) | Vision + Proprio | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | **5.40** |
-| **DiffPol-Touch** | O6 (`26-DoF`) | Vision + Proprio + Tactile | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
-| **SmolVLA-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
-| **DiffPol-Vision** | L20 (`46-DoF`) | Vision + Proprio | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
-| **DiffPol-Touch** | L20 (`46-DoF`) | Vision + Proprio + Tactile | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
+| Model | Embodiment | Mode | Modalities / Type | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| *Scripted Oracle Ref* | *L20 / O6* | *Ref* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
+| **hybrid-rua-no-llm** | O6 (`26-DoF`) | `Offline` | Hybrid RUA (Rules + ACT-Touch + Skills) | **15.575** | 3.00 | **1.80** | 1.35 | 1.57 | 1.50 | **2.25** | **97.55** *(5/5)* |
+| **hybrid-rua-gemini4neon** | O6 (`26-DoF`) | `Online / API` | Hybrid RUA (VLM + ACT-Touch + Skills) | **14.301** | 0.00 | 0.00 | 0.45 | 0.00 | 0.00 | **2.25** | **97.40** *(5/5)* |
+| **pure-rua-direct-gemini4neon** | O6 (`26-DoF`) | `Online / API` | Pure RUA (0-GPU VLM + Skills) | **9.314** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.12 | **64.07** *(3/5)* |
+| **ACT-Vision** | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **5.578** | **3.15** | 1.50 | **1.80** | 1.35 | **1.88** | **2.25** | 27.12 *(1/5)* |
+| **ACT-Touch** | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.664** | 2.55 | 0.90 | **0.90** | **2.25** | **11.85** | **2.25** | 4.95 |
+| **ACT-Touch** | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.279** | 2.77 | **1.80** | 0.90 | 1.12 | 1.35 | **2.25** | 12.75 |
+| **ACT-Vision** | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **2.046** | **3.30** | **1.80** | **0.90** | 0.90 | 1.20 | 1.57 | 4.65 |
+| **DiffPol-Vision** | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **2.046** | 0.60 | **1.80** | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
+| **SmolVLA-Touch** | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
+| **SmolVLA-Vision** | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **1.521** | 0.75 | **1.80** | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
+| **SmolVLA-Vision** | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | **5.40** |
+| **DiffPol-Touch** | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
+| **SmolVLA-Touch** | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
+| **DiffPol-Vision** | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
+| **DiffPol-Touch** | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
 
 > **Key Takeaways & Arena Telemetry**:
-> - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`, `seven-scene-0.3.2`), **`ACT-Touch (L20)` (`3.664`) outperforms `ACT-Vision (L20)` (`2.046`) by +79% overall** (`S5: 11.85 vs. 1.20`, `S4: 2.25 vs. 0.90`, `S6: 2.25 vs. 1.57`, `S7: 4.95 vs. 4.65`), **`SmolVLA-Touch (O6)` (`1.671`) exceeds `SmolVLA-Vision (O6)` (`1.521`) by +10%** across `S1/S3/S4/S5/S6`, and **`ACT-Vision (O6)` (`5.578`)** achieves the first blind `S7` full episode completion (`1/5`, `S7: 27.12`) under the compact 26-DoF hand action space—yet all offline BC/VLA baselines still sit far below the scripted oracle (`95.0`), underscoring the headroom for contact-rich tactile control and embodied agents.
+> - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`, `seven-scene-0.3.2`), three O6 **RUA / skill-composed controllers** pass **13/15 blind `S7` episodes** (`hybrid-rua-no-llm`: `5/5`, `97.55`; `hybrid-rua-gemini4neon`: `5/5`, `97.40`; `pure-rua-direct-gemini4neon`: `3/5`, `64.07`), yet still score `0/90` completions across `S1–S6`, showing strong headroom on contact-rich rigid/bimanual/deformable tasks.
+> - Among pure offline imitation baselines, **`ACT-Touch (L20)` (`3.664`) outperforms `ACT-Vision (L20)` (`2.046`) by +79% overall** (`S5: 11.85 vs. 1.20`, `S4: 2.25 vs. 0.90`, `S6: 2.25 vs. 1.57`, `S7: 4.95 vs. 4.65`), **`SmolVLA-Touch (O6)` (`1.671`) exceeds `SmolVLA-Vision (O6)` (`1.521`) by +10%**, and **`ACT-Vision (O6)` (`5.578`)** achieves `1/5` completion on `S7` (`27.12`).
 > - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity, `0.2 N` tactile deadband, `50 ms` crush debounce, and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), embodiment badge (`L20` vs. `O6`), and network mode (`Offline` by default, or `Online / API` via explicit `org.evolabs.vtla.network="internet"` opt-in).
 
 ---
