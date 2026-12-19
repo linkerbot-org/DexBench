@@ -208,6 +208,6 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ## 开源许可与致谢
 
-- **代码**（`starter/`、`baselines/`、`scripts/`、`src/`、`tests/`）：[Apache License 2.0](LICENSE)（`Copyright 2026 EvoLabs`）。
+- **代码**（`starter/`、`baselines/`、`scripts/`、`src/`、`tests/`、`tools/vtla-policy-check/`）：[Apache License 2.0](LICENSE)（`Copyright 2026 EvoLabs`）。
 - **公开文档**（`docs/`）：[CC-BY-4.0](docs/LICENSE.md)。
 - **第三方声明**：详见 [NOTICE](NOTICE)（包含对 OpenPI、msgpack-numpy、LeRobot 及 SmolVLM2 的开源归属声明）。

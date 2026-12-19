@@ -2,7 +2,7 @@
 
 Copyright 2026 EvoLabs
 
-本目录中的公开文档（包括 `spec.zh-CN.md`、`quickstart.zh-CN.md` 及本许可说明）按 **Creative Commons Attribution 4.0 International（CC-BY-4.0）** 提供。
+本目录中的公开文档（包括 `spec.zh-CN.md`、`quickstart.zh-CN.md`、`agent-api-guide.zh-CN.md`、`agentic-policy-guide.zh-CN.md` 及本许可说明）按 **Creative Commons Attribution 4.0 International（CC-BY-4.0）** 提供。
 
 - 许可全文：https://creativecommons.org/licenses/by/4.0/legalcode
 - 许可摘要：https://creativecommons.org/licenses/by/4.0/

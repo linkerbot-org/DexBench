@@ -5,7 +5,7 @@ Features:
 - Supports 4-way concurrent evaluation, isolating session context by vtla.episode_id
 - Async OpenAI-compatible VLM / Agent HTTP(S) client (httpx.AsyncClient, non-blocking)
 - Compresses RGB views to JPEG base64 and summarizes bilateral tactile grids per finger
-- Dual-embodiment support: ar508_l20_bimanual.v1 (46-DoF, 5x12x6) & ar508_o6_bimanual.v1 (26-DoF, 5x10x4)
+- Multi-embodiment support across L20 & O6 (bimanual / single-hand)
 - Smooth linear trajectory chunk interpolation + safe hold-current-joints fallback on transient API errors
 """
 from __future__ import annotations
@@ -16,7 +16,6 @@ import functools
 import io
 import json
 import os
-import re
 from typing import Any
 
 import httpx
@@ -36,7 +35,7 @@ def _pack_array(obj: Any):
 
 def _unpack_array(obj: Any):
     if b"__ndarray__" in obj:
-        return np.ndarray(buffer=obj[b"data"], dtype=np.dtype(obj[b"dtype"]), shape=obj[b"shape"])
+        return np.ndarray(buffer=obj[b"data"], dtype=np.dtype(obj[b"dtype"]), shape=obj[b"shape"]).copy()
     if b"__npgeneric__" in obj:
         return np.dtype(obj[b"dtype"]).type(obj[b"data"])
     return obj
@@ -48,8 +47,10 @@ unpackb = functools.partial(msgpack.unpackb, object_hook=_unpack_array, raw=Fals
 FINGER_NAMES = ("thumb", "index", "middle", "ring", "pinky")
 EMBODIMENT_DOFS = {
     "ar508_l20_bimanual.v1": 46,
+    "ar508_l20_bimanual_syn6.v1": 26,
     "ar508_o6_bimanual.v1": 26,
     "ar508_l20_right.v1": 23,
+    "ar508_l20_right_syn6.v1": 13,
     "ar508_o6_right.v1": 13,
 }
 
@@ -81,6 +82,26 @@ def interpolate_chunk(q_cur: np.ndarray, q_target: np.ndarray, horizon: int) -> 
     return np.asarray(chunk, dtype=np.float64)
 
 
+def _extract_json_objects(text: str) -> list[dict[str, Any]]:
+    """Extract top-level JSON objects using JSONDecoder.raw_decode (handles prose & code fences)."""
+    decoder = json.JSONDecoder()
+    found: list[dict[str, Any]] = []
+    idx = 0
+    while idx < len(text):
+        start = text.find("{", idx)
+        if start < 0:
+            break
+        try:
+            obj, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            idx = start + 1
+            continue
+        if isinstance(obj, dict):
+            found.append(obj)
+        idx = end
+    return found
+
+
 class RemoteAgentPolicy:
     def __init__(self) -> None:
         self.embodiment = os.environ.get("VTLA_EMBODIMENT", "ar508_l20_bimanual.v1").strip()
@@ -93,7 +114,9 @@ class RemoteAgentPolicy:
         self.api_key = os.environ.get("AGENT_API_KEY", "")
         self.model = os.environ.get("AGENT_MODEL", "your-agent-model")
         self.action_horizon = int(os.environ.get("ACTION_HORIZON", "30"))
-        self.http_timeout_s = float(os.environ.get("AGENT_HTTP_TIMEOUT_S", "35"))
+        self.network_mode = os.environ.get("VTLA_NETWORK_MODE", "internet").strip().lower()
+        raw_timeout = float(os.environ.get("AGENT_HTTP_TIMEOUT_S", "35"))
+        self.http_timeout_s = min(raw_timeout, 8.0) if self.network_mode == "offline" else raw_timeout
         self.max_retries = int(os.environ.get("AGENT_MAX_RETRIES", "2"))
 
         obs_keys = [
@@ -120,7 +143,7 @@ class RemoteAgentPolicy:
             "model_version": os.environ.get("MODEL_VERSION", "0.1.0"),
         }
         self.client = httpx.AsyncClient(
-            timeout=httpx.Timeout(self.http_timeout_s, connect=10.0),
+            timeout=httpx.Timeout(self.http_timeout_s, connect=min(10.0, self.http_timeout_s)),
             limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
             trust_env=os.environ.get("AGENT_TRUST_ENV", "0") == "1",
         )
@@ -145,26 +168,42 @@ class RemoteAgentPolicy:
                 resp = await self.client.post(url, headers=headers, json=payload)
                 resp.raise_for_status()
                 return resp.json()
+            except httpx.HTTPStatusError as exc:
+                last_err = exc
+                if 400 <= exc.response.status_code < 500 and exc.response.status_code != 429:
+                    break
+                if attempt < self.max_retries:
+                    await asyncio.sleep(1.0 * (attempt + 1))
             except Exception as exc:
                 last_err = exc
                 if attempt < self.max_retries:
                     await asyncio.sleep(1.0 * (attempt + 1))
         raise RuntimeError(f"agent_api_failed: {last_err}")
 
-    def _parse_action(self, text: str, q_cur: np.ndarray) -> np.ndarray:
+    def _parse_action(self, content: Any, q_cur: np.ndarray) -> np.ndarray:
         """Parse {"target_joints": [D floats]} or {"actions": [[D floats], ...]} from Agent JSON output."""
-        m = re.search(r"\{.*\}", text, flags=re.S)
-        if not m:
+        if isinstance(content, list):
+            text = "\n".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
+        else:
+            text = str(content or "")
+        candidates = _extract_json_objects(text)
+        if not candidates:
             raise ValueError("no_json_in_agent_response")
-        data = json.loads(m.group(0))
-        if "actions" in data:
-            arr = np.asarray(data["actions"], dtype=np.float64)
-            if arr.shape == (self.action_horizon, self.dof) and np.isfinite(arr).all():
-                return arr
-        if "target_joints" in data:
-            q_tgt = np.asarray(data["target_joints"], dtype=np.float64).reshape(self.dof)
-            if np.isfinite(q_tgt).all():
-                return interpolate_chunk(q_cur, q_tgt, self.action_horizon)
+        for data in reversed(candidates):
+            try:
+                if "actions" in data:
+                    arr = np.asarray(data["actions"], dtype=np.float64)
+                    if arr.ndim == 2 and arr.shape[1] == self.dof and arr.shape[0] > 0 and np.isfinite(arr).all():
+                        if arr.shape[0] >= self.action_horizon:
+                            return arr[: self.action_horizon]
+                        pad = np.repeat(arr[-1:], self.action_horizon - arr.shape[0], axis=0)
+                        return np.concatenate([arr, pad], axis=0)
+                if "target_joints" in data:
+                    q_tgt = np.asarray(data["target_joints"], dtype=np.float64).reshape(self.dof)
+                    if np.isfinite(q_tgt).all():
+                        return interpolate_chunk(q_cur, q_tgt, self.action_horizon)
+            except (TypeError, ValueError):
+                continue
         raise ValueError("invalid_action_shape")
 
     async def predict(self, obs: dict[str, Any]) -> np.ndarray:
@@ -234,7 +273,7 @@ async def main() -> None:
     metadata_bytes = packb(policy.metadata)
     print(
         f"[AgentPolicy] Listening on ws://0.0.0.0:{port} "
-        f"(embodiment={policy.embodiment}, dof={policy.dof}, network={os.environ.get('VTLA_NETWORK_MODE', 'internet')})",
+        f"(embodiment={policy.embodiment}, dof={policy.dof}, network={policy.network_mode})",
         flush=True,
     )
 

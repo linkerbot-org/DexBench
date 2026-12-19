@@ -21,6 +21,7 @@ import av
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 from torchvision.io import decode_jpeg
 
@@ -31,11 +32,60 @@ from lerobot.policies.act.modeling_act import ACTPolicy
 CAMERAS = ("head", "wrist_left", "wrist_right")
 TASK_ORDER = ("S1", "S2", "S3", "S4", "S5", "S6", "S7")
 TASK_TO_IDX = {t: i for i, t in enumerate(TASK_ORDER)}
+TASK_SLUG_TO_CODE = {
+    "s1": "S1",
+    "s1_grasp_slip_recovery": "S1",
+    "s2": "S2",
+    "s2_inhand_reorient": "S2",
+    "s3": "S3",
+    "s3_blind_insertion": "S3",
+    "s4": "S4",
+    "s4_bimanual_screw": "S4",
+    "s5": "S5",
+    "s5_tactile_handover": "S5",
+    "s6": "S6",
+    "s6_vbd_cup_stack": "S6",
+    "s7": "S7",
+    "s7_vbd_blind_ball_grasp": "S7",
+}
 STATE_DIM = 46
 ACTION_DIM = 46
 TACTILE_LATENT = 32
 TASK_DIM = len(TASK_ORDER)  # 7
 TACTILE_NORM_SCALE = 32.0
+
+
+def normalize_task_id(task_id: str) -> str:
+    """Normalize short codes (S1-S7) or canonical slugs (s1_grasp_slip_recovery..) to S1-S7."""
+    key = str(task_id).strip().lower()
+    if key in TASK_SLUG_TO_CODE:
+        return TASK_SLUG_TO_CODE[key]
+    raise ValueError(f"Unknown VTLA-Bench task identifier: {task_id!r}")
+
+
+def resolve_dataset_root(data_root: Path) -> Path:
+    """Resolve dataset root containing index.json (auto-selecting o6/ cohort subdir when present)."""
+    root = Path(data_root)
+    if not (root / "index.json").is_file() and (root / "o6" / "index.json").is_file():
+        return root / "o6"
+    return root
+
+
+def resolve_jpeg_episode_dir(jpeg_cache_dir: Path, rel_dir: str) -> Path | None:
+    """Resolve per-episode JPEG pack cache directory across root and o6/ cohort layouts."""
+    for candidate in (jpeg_cache_dir / rel_dir, jpeg_cache_dir / "o6" / rel_dir):
+        if (candidate / "offsets.npy").is_file() and (candidate / "frames.jpack").is_file():
+            return candidate
+    return None
+
+
+def has_split_episodes(data_root: Path, split: str, tasks: list[str] | None = None) -> bool:
+    idx_doc = json.loads((resolve_dataset_root(data_root) / "index.json").read_text(encoding="utf-8"))
+    allowed = {normalize_task_id(t) for t in tasks} if tasks else None
+    return any(
+        ep.get("split") == split and (allowed is None or normalize_task_id(ep["task_id"]) in allowed)
+        for ep in idx_doc.get("episodes", [])
+    )
 
 
 def canonicalize_tactile_grid(arr: np.ndarray) -> np.ndarray:
@@ -47,6 +97,20 @@ def canonicalize_tactile_grid(arr: np.ndarray) -> np.ndarray:
         out[..., 1:11, 1:5] = arr
         return out
     raise ValueError(f"Unsupported tactile grid shape {arr.shape[-2:]} (expected (12, 6) or (10, 4))")
+
+
+def canonicalize_episode_tactile(arr: np.ndarray) -> np.ndarray:
+    """Canonicalize tactile episode to bilateral (T, 2, 5, 12, 6) uint8 without duplicating single-hand data."""
+    padded = canonicalize_tactile_grid(np.asarray(arr, dtype=np.uint8))
+    if padded.ndim == 5 and padded.shape[1:3] == (2, 5):
+        return padded
+    if padded.ndim == 5 and padded.shape[1:3] == (1, 5):
+        padded = padded[:, 0]
+    if padded.ndim == 4 and padded.shape[1] == 5:
+        out = np.zeros((padded.shape[0], 2, 5, 12, 6), dtype=np.uint8)
+        out[:, 1] = padded
+        return out
+    raise ValueError(f"Unsupported episode tactile shape {arr.shape}")
 
 
 def decode_frame_rgb(video_path: Path, frame_idx: int) -> np.ndarray:
@@ -86,9 +150,11 @@ class VTLAACTDataset(Dataset):
         stats_override: dict | None = None,
         recompute_stats: bool = False,
         jpeg_cache_dir: Path | None = None,
+        image_size: int = 384,
     ) -> None:
-        self.data_root = data_root
+        self.data_root = resolve_dataset_root(data_root)
         self.jpeg_cache_dir = Path(jpeg_cache_dir) if jpeg_cache_dir is not None else None
+        self.image_size = int(image_size)
         self.split = split
         self.chunk_size = chunk_size
         self.tactile_history = tactile_history
@@ -96,33 +162,42 @@ class VTLAACTDataset(Dataset):
         self.edge_pad_tactile = bool(edge_pad_tactile)
         self.epoch_samples = epoch_samples
 
-        idx_doc = json.loads((data_root / "index.json").read_text())
-        allowed_tasks = set(tasks) if tasks else None
-        self.episodes = [
-            e for e in idx_doc["episodes"]
-            if e["split"] == split and (allowed_tasks is None or e["task_id"] in allowed_tasks)
-        ]
+        idx_doc = json.loads((self.data_root / "index.json").read_text(encoding="utf-8"))
+        allowed_tasks = {normalize_task_id(t) for t in tasks} if tasks else None
+        self.episodes = []
+        for raw_ep in idx_doc["episodes"]:
+            if raw_ep.get("split") != split:
+                continue
+            task_code = normalize_task_id(raw_ep["task_id"])
+            if allowed_tasks is not None and task_code not in allowed_tasks:
+                continue
+            self.episodes.append({**raw_ep, "task_code": task_code})
         if not self.episodes:
-            raise ValueError(f"No episodes found for split={split} tasks={tasks} in {data_root}")
+            raise ValueError(f"No episodes found for split={split} tasks={tasks} in {self.data_root}")
 
         self.by_task: dict[str, list[dict]] = {}
         for ep in self.episodes:
-            self.by_task.setdefault(ep["task_id"], []).append(ep)
+            self.by_task.setdefault(ep["task_code"], []).append(ep)
         self.task_ids = sorted(self.by_task.keys())
 
         self.traj_cache: dict[str, dict[str, np.ndarray]] = {}
         self.jpeg_offsets: dict[str, np.ndarray] = {}
+        self.jpeg_ep_dirs: dict[str, Path] = {}
         for ep in self.episodes:
-            d = np.load(data_root / ep["rel_dir"] / "traj.npz")
+            ep_dir = self.data_root / ep["rel_dir"]
+            d = np.load(ep_dir / "traj.npz")
+            state_arr = d["state"].astype(np.float32)
+            ep["n_frames"] = int(ep.get("n_frames") or state_arr.shape[0])
             self.traj_cache[ep["rel_dir"]] = {
-                "state": d["state"].astype(np.float32),
+                "state": state_arr,
                 "action": d["action"].astype(np.float32),
-                "tactile": canonicalize_tactile_grid(d["tactile"].astype(np.uint8)),
+                "tactile": canonicalize_episode_tactile(d["tactile"]),
             }
             if self.jpeg_cache_dir is not None:
-                off_p = self.jpeg_cache_dir / ep["rel_dir"] / "offsets.npy"
-                if off_p.is_file():
-                    self.jpeg_offsets[ep["rel_dir"]] = np.load(off_p)
+                ep_cache = resolve_jpeg_episode_dir(self.jpeg_cache_dir, ep["rel_dir"])
+                if ep_cache is not None:
+                    self.jpeg_ep_dirs[ep["rel_dir"]] = ep_cache
+                    self.jpeg_offsets[ep["rel_dir"]] = np.load(ep_cache / "offsets.npy")
         sample_traj = next(iter(self.traj_cache.values()))
         self.state_dim = int(sample_traj["state"].shape[-1])
         self.action_dim = int(sample_traj["action"].shape[-1])
@@ -141,9 +216,9 @@ class VTLAACTDataset(Dataset):
         else:
             self.stats = idx_doc["stats"]
         self.state_mean = np.asarray(self.stats["state_mean"], dtype=np.float32)
-        self.state_std = np.asarray(self.stats["state_std"], dtype=np.float32)
+        self.state_std = np.maximum(np.asarray(self.stats["state_std"], dtype=np.float32), 1e-6)
         self.action_mean = np.asarray(self.stats["action_mean"], dtype=np.float32)
-        self.action_std = np.asarray(self.stats["action_std"], dtype=np.float32)
+        self.action_std = np.maximum(np.asarray(self.stats["action_std"], dtype=np.float32), 1e-6)
 
         self.val_pairs: list[tuple[dict, int]] = []
         if split != "train":
@@ -172,7 +247,7 @@ class VTLAACTDataset(Dataset):
         state = (traj["state"][t] - self.state_mean) / self.state_std  # (46,)
 
         task_oh = np.zeros((TASK_DIM,), dtype=np.float32)
-        task_oh[TASK_TO_IDX[ep["task_id"]]] = 1.0
+        task_oh[TASK_TO_IDX[ep["task_code"]]] = 1.0
 
         H = self.tactile_history
         S = self.tactile_stride
@@ -208,17 +283,27 @@ class VTLAACTDataset(Dataset):
         }
         if self.jpeg_cache_dir is not None and ep["rel_dir"] in self.jpeg_offsets:
             offs = self.jpeg_offsets[ep["rel_dir"]]
-            with open(self.jpeg_cache_dir / ep["rel_dir"] / "frames.jpack", "rb") as jf:
+            jpack_dir = self.jpeg_ep_dirs[ep["rel_dir"]]
+            with open(jpack_dir / "frames.jpack", "rb") as jf:
                 for ci, cam in enumerate(CAMERAS):
                     off, ln = int(offs[ci, t, 0]), int(offs[ci, t, 1])
                     jf.seek(off)
                     raw = jf.read(ln)
                     buf = torch.frombuffer(bytearray(raw), dtype=torch.uint8)
-                    sample[f"observation.images.{cam}"] = decode_jpeg(buf).float().div_(255.0)
+                    img = decode_jpeg(buf).float().div_(255.0)
+                    if img.shape[-2:] != (self.image_size, self.image_size):
+                        img = F.interpolate(
+                            img.unsqueeze(0), size=(self.image_size, self.image_size), mode="bilinear", align_corners=False
+                        ).squeeze(0)
+                    sample[f"observation.images.{cam}"] = img
         else:
             for cam in CAMERAS:
                 rgb = decode_frame_rgb(ep_dir / f"{cam}.mp4", t)
                 img = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255.0
+                if img.shape[-2:] != (self.image_size, self.image_size):
+                    img = F.interpolate(
+                        img.unsqueeze(0), size=(self.image_size, self.image_size), mode="bilinear", align_corners=False
+                    ).squeeze(0)
                 sample[f"observation.images.{cam}"] = img
         return sample
 
@@ -490,7 +575,7 @@ def main() -> None:
     torch.backends.cudnn.allow_tf32 = True
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    task_list = [t.strip().upper() for t in args.tasks.split(",") if t.strip()] or None
+    task_list = [normalize_task_id(t) for t in args.tasks.split(",") if t.strip()] or None
     recompute = bool(args.recompute_stats or (task_list is not None))
     edge_pad = args.tactile_fusion == "token"
     train_ds = VTLAACTDataset(
@@ -503,25 +588,39 @@ def main() -> None:
         tasks=task_list,
         recompute_stats=recompute,
         jpeg_cache_dir=args.jpeg_cache_dir,
+        image_size=args.image_size,
     )
-    val_ds = VTLAACTDataset(
-        args.data_root, split="val", chunk_size=args.chunk_size,
-        tactile_history=args.tactile_history,
-        tactile_stride=args.tactile_stride,
-        edge_pad_tactile=edge_pad,
-        seed=args.seed,
-        tasks=task_list,
-        stats_override=train_ds.stats,
-        jpeg_cache_dir=args.jpeg_cache_dir,
-    )
-    print(f"[ACTTouch] tasks={train_ds.task_ids} | train_eps={len(train_ds.episodes)} | val_eps={len(val_ds.episodes)} | recompute_stats={recompute}", flush=True)
+    if has_split_episodes(args.data_root, "val", task_list):
+        val_ds: VTLAACTDataset | None = VTLAACTDataset(
+            args.data_root, split="val", chunk_size=args.chunk_size,
+            tactile_history=args.tactile_history,
+            tactile_stride=args.tactile_stride,
+            edge_pad_tactile=edge_pad,
+            seed=args.seed,
+            tasks=task_list,
+            stats_override=train_ds.stats,
+            jpeg_cache_dir=args.jpeg_cache_dir,
+            image_size=args.image_size,
+        )
+    else:
+        val_ds = None
+        print("[ACTTouch] WARNING: No 'val' split episodes found; skipping held-out validation.", flush=True)
+
+    val_eps_cnt = len(val_ds.episodes) if val_ds is not None else 0
+    print(f"[ACTTouch] tasks={train_ds.task_ids} | train_eps={len(train_ds.episodes)} | val_eps={val_eps_cnt} | recompute_stats={recompute}", flush=True)
     train_loader = DataLoader(
         train_ds, batch_size=args.batch_size, shuffle=True,
-        num_workers=args.workers, pin_memory=True, drop_last=True, persistent_workers=args.workers > 0,
+        num_workers=args.workers, pin_memory=True,
+        drop_last=len(train_ds) >= args.batch_size,
+        persistent_workers=args.workers > 0,
     )
-    val_loader = DataLoader(
-        val_ds, batch_size=args.batch_size, shuffle=False,
-        num_workers=min(4, args.workers), pin_memory=True,
+    val_loader = (
+        DataLoader(
+            val_ds, batch_size=args.batch_size, shuffle=False,
+            num_workers=min(4, args.workers), pin_memory=True,
+        )
+        if val_ds is not None
+        else None
     )
 
     model = ACTTouch(
@@ -609,21 +708,24 @@ def main() -> None:
             running_n = 0
 
         if step % args.val_every == 0 or step == args.steps:
-            model.eval()
-            val_l1_sum, val_cnt = 0.0, 0
-            with torch.inference_mode():
-                for vb in val_loader:
-                    with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
-                        vl1 = model.eval_l1(vb, device)
-                    val_l1_sum += vl1
-                    val_cnt += 1
-            val_loss = val_l1_sum / max(1, val_cnt)
-            print(f"  [VAL step {step:5d}] val_l1={val_loss:.4f} (best={best_val:.4f})", flush=True)
-            if val_loss < best_val:
-                best_val = val_loss
-                save_checkpoint(args.out_dir / "best.pt", model, step, val_loss, train_ds.stats, args)
-                print(f"  -> Saved new best.pt (val_loss={val_loss:.4f})", flush=True)
-            model.train()
+            if val_loader is not None:
+                model.eval()
+                val_l1_sum, val_cnt = 0.0, 0
+                with torch.inference_mode():
+                    for vb in val_loader:
+                        with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
+                            vl1 = model.eval_l1(vb, device)
+                        val_l1_sum += vl1
+                        val_cnt += 1
+                val_loss = val_l1_sum / max(1, val_cnt)
+                print(f"  [VAL step {step:5d}] val_l1={val_loss:.4f} (best={best_val:.4f})", flush=True)
+                if val_loss < best_val:
+                    best_val = val_loss
+                    save_checkpoint(args.out_dir / "best.pt", model, step, val_loss, train_ds.stats, args)
+                    print(f"  -> Saved new best.pt (val_loss={val_loss:.4f})", flush=True)
+                model.train()
+            else:
+                print(f"  [VAL step {step:5d}] skipped (no 'val' split)", flush=True)
 
         if step % args.save_every == 0 or step == args.steps:
             save_checkpoint(args.out_dir / "last.pt", model, step, best_val if best_val < 1e9 else None, train_ds.stats, args)

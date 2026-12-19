@@ -7,7 +7,7 @@ ARG MODEL_NAME=diffpol-touch
 ARG MODEL_VERSION=v4-pub350-s1-s7
 
 USER root
-COPY diffusion_policy_server.py /app/diffusion_policy_server.py
+COPY baselines/diffusion/diffusion_policy_server.py /app/diffusion_policy_server.py
 COPY ${CHECKPOINT_FILE} /opt/models/best.pt
 RUN chmod -R a+rX /app/diffusion_policy_server.py /opt/models/best.pt
 

@@ -66,6 +66,8 @@ class DockerSandbox:
         if result.returncode:
             self.network = None
             raise platform_fault("docker_network_create_failed", result.stderr.strip()[-500:])
+        gpu = self.gpus if self.gpus is not None else ("all" if self.gpu_count else "none")
+        use_cpu = (self.gpu_count == 0) or (str(gpu).strip().lower() == "none")
         command = [
             "run", "-d", "--name", self.container, "--network", self.network,
             "--read-only", "--tmpfs", f"/tmp:rw,noexec,nosuid,size={TMPFS_BYTES}",
@@ -74,11 +76,10 @@ class DockerSandbox:
             "--env", "VTLA_PORT=8000", "--env", f"VTLA_EMBODIMENT={self.contract_id}",
             "--env", f"VTLA_SEED={self.seed}",
             "--env", f"VTLA_NETWORK_MODE={self.network_mode}",
-            "--env", f"VTLA_DEVICE={'cpu' if self.gpu_count == 0 else 'cuda:0'}",
+            "--env", f"VTLA_DEVICE={'cpu' if use_cpu else 'cuda:0'}",
             "--env", "HOME=/tmp", "--env", "PYTHONDONTWRITEBYTECODE=1",
         ]
-        gpu = self.gpus if self.gpus is not None else ("all" if self.gpu_count else "none")
-        if gpu != "none":
+        if str(gpu).strip().lower() != "none":
             command += ["--gpus", gpu]
         command.append(self.image)
         result = self.docker.run(*command)

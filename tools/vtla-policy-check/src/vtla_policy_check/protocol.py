@@ -1,6 +1,6 @@
 """VTLA 打榜容器推理协议 v1 的纯校验逻辑。
 
-协议正文见 ``docs/vtla-benchmark/container-policy-protocol-v1-draft.md``。relay、预检和参赛者本地
+协议规范见仓库根目录 ``docs/spec.zh-CN.md``。relay、预检和参赛者本地
 自检工具共用这一份实现：metadata、观测、动作、图像缩放与故障归因只在这里定义，避免两边各写
 一套、对同一个镜像给出不同结论。
 
@@ -274,6 +274,18 @@ def build_observation(spec, *, state, images, tactile, prompt, episode_id, step)
     return observation
 
 
+def _contains_non_numeric(value) -> bool:
+    if isinstance(value, (np.ndarray, np.generic)):
+        return value.dtype.kind not in ("f", "i", "u") or value.dtype.hasobject
+    if isinstance(value, bool):
+        return True
+    if isinstance(value, (int, float)):
+        return False
+    if isinstance(value, (list, tuple)):
+        return any(_contains_non_numeric(item) for item in value)
+    return True
+
+
 def parse_actions(result, spec):
     """校验一次推理的返回，给出本次要执行的前 ``action_horizon`` 行和可选的 ``info``。
 
@@ -284,10 +296,15 @@ def parse_actions(result, spec):
     unknown = set(result) - {"actions", "info"} - SERVER_TIMING_KEYS
     if unknown:
         raise policy_fault("policy_response_unknown_field", sorted(map(str, unknown)))
+    if _contains_non_numeric(result["actions"]):
+        raise policy_fault("policy_action_not_numeric")
     try:
-        actions = np.asarray(result["actions"], dtype=np.float64)
+        raw_actions = np.asarray(result["actions"])
     except (TypeError, ValueError):
         raise policy_fault("policy_action_not_numeric") from None
+    if raw_actions.dtype.kind not in ("f", "i", "u") or raw_actions.dtype.hasobject:
+        raise policy_fault("policy_action_not_numeric")
+    actions = np.asarray(raw_actions, dtype=np.float64)
     if actions.ndim == 1:
         actions = actions[None, :]
     dims = spec.embodiment.dims

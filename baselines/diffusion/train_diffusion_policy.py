@@ -14,8 +14,10 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import copy
+import hashlib
 import json
 import math
+import os
 import random
 import time
 from pathlib import Path
@@ -32,11 +34,57 @@ from lerobot.policies.diffusion.modeling_diffusion import DiffusionPolicy
 
 CAMERAS = ("head", "wrist_left", "wrist_right")
 TASK_ORDER = ("S1", "S2", "S3", "S4", "S5", "S6", "S7")
+TASK_SLUG_TO_CODE = {
+    "s1": "S1",
+    "s1_grasp_slip_recovery": "S1",
+    "s2": "S2",
+    "s2_inhand_reorient": "S2",
+    "s3": "S3",
+    "s3_blind_insertion": "S3",
+    "s4": "S4",
+    "s4_bimanual_screw": "S4",
+    "s5": "S5",
+    "s5_tactile_handover": "S5",
+    "s6": "S6",
+    "s6_vbd_cup_stack": "S6",
+    "s7": "S7",
+    "s7_vbd_blind_ball_grasp": "S7",
+}
 STATE_DIM = 46
 ACTION_DIM = 46
 TACTILE_LATENT = 32
 TASK_DIM = 7
 TACTILE_NORM_SCALE = 32.0
+
+
+def normalize_task_id(task_id: str) -> str:
+    """Normalize short codes (S1-S7) or canonical slugs (s1_grasp_slip_recovery..) to S1-S7."""
+    key = str(task_id).strip().lower()
+    if key in TASK_SLUG_TO_CODE:
+        return TASK_SLUG_TO_CODE[key]
+    raise ValueError(f"Unknown VTLA-Bench task identifier: {task_id!r}")
+
+
+def resolve_dataset_root(data_root: Path) -> Path:
+    """Resolve dataset root containing index.json (auto-selecting o6/ cohort subdir when present)."""
+    root = Path(data_root)
+    if not (root / "index.json").is_file() and (root / "o6" / "index.json").is_file():
+        return root / "o6"
+    return root
+
+
+def compute_episode_cache_digest(ep_records: list[tuple[str, int]], image_size: int = 0) -> str:
+    """Compute deterministic 12-hex SHA-256 digest over ordered (rel_dir, n_frames) pairs and image_size."""
+    payload = json.dumps(
+        {
+            "image_size": int(image_size),
+            "episodes": [[str(rel_dir), int(n_frames)] for rel_dir, n_frames in ep_records],
+        },
+        separators=(",", ":"),
+        ensure_ascii=False,
+        sort_keys=True,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:12]
 
 
 def canonicalize_tactile_grid(arr: np.ndarray) -> np.ndarray:
@@ -48,6 +96,20 @@ def canonicalize_tactile_grid(arr: np.ndarray) -> np.ndarray:
         out[..., 1:11, 1:5] = arr
         return out
     raise ValueError(f"Unsupported tactile grid shape {arr.shape[-2:]} (expected (12, 6) or (10, 4))")
+
+
+def canonicalize_episode_tactile(arr: np.ndarray) -> np.ndarray:
+    """Canonicalize tactile episode to bilateral (T, 2, 5, 12, 6) uint8 without duplicating single-hand data."""
+    padded = canonicalize_tactile_grid(np.asarray(arr, dtype=np.uint8))
+    if padded.ndim == 5 and padded.shape[1:3] == (2, 5):
+        return padded
+    if padded.ndim == 5 and padded.shape[1:3] == (1, 5):
+        padded = padded[:, 0]
+    if padded.ndim == 4 and padded.shape[1] == 5:
+        out = np.zeros((padded.shape[0], 2, 5, 12, 6), dtype=np.uint8)
+        out[:, 1] = padded
+        return out
+    raise ValueError(f"Unsupported episode tactile shape {arr.shape}")
 
 
 def _decode_one_episode(task_args: tuple[str, int, int]) -> tuple[int, int, np.ndarray]:
@@ -209,9 +271,9 @@ class MemmapDiffusionDataset(Dataset):
         self.image_size = int(image_size)
         self._mm: np.memmap | None = None
         self.state_mean = np.asarray(stats["state_mean"], dtype=np.float32)
-        self.state_std = np.asarray(stats["state_std"], dtype=np.float32)
+        self.state_std = np.maximum(np.asarray(stats["state_std"], dtype=np.float32), 1e-6)
         self.action_min = np.asarray(stats["action_min"], dtype=np.float32)
-        self.action_span = np.asarray(stats["action_span"], dtype=np.float32)
+        self.action_span = np.maximum(np.asarray(stats["action_span"], dtype=np.float32), 1e-6)
         self.state_dim = int(len(self.state_mean))
         self.action_dim = int(len(self.action_min))
         self.horizon = horizon
@@ -311,6 +373,8 @@ def main() -> None:
     p.add_argument("--warmup-steps", type=int, default=500)
     p.add_argument("--ema-decay", type=float, default=0.995)
     p.add_argument("--val-every", type=int, default=2500)
+    p.add_argument("--tasks", type=str, default="", help="Comma-separated task subset, e.g. S7 or s7_vbd_blind_ball_grasp (empty = all)")
+    p.add_argument("--workers", type=int, default=6)
     p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
 
@@ -321,28 +385,45 @@ def main() -> None:
     torch.cuda.manual_seed_all(args.seed)
     torch.backends.cudnn.benchmark = True
 
+    data_root = resolve_dataset_root(args.data_root)
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    cache_dir = args.cache_dir if args.cache_dir is not None else (args.data_root / ".frame_cache")
+    cache_dir = args.cache_dir if args.cache_dir is not None else (data_root / ".frame_cache")
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    idx_doc = json.loads((args.data_root / "index.json").read_text(encoding="utf-8"))
-    ep_entries = list(idx_doc["episodes"])
+    idx_doc = json.loads((data_root / "index.json").read_text(encoding="utf-8"))
+    allowed_tasks = {normalize_task_id(t) for t in args.tasks.split(",") if t.strip()} or None
+    ep_entries = [
+        {**e, "task_code": normalize_task_id(e["task_id"])}
+        for e in idx_doc["episodes"]
+        if allowed_tasks is None or normalize_task_id(e["task_id"]) in allowed_tasks
+    ]
+    if not ep_entries:
+        raise ValueError(f"No episodes found for tasks={args.tasks!r} in {data_root}")
 
     ep_meta = []
     total_frames = 0
     for e in ep_entries:
-        d = args.data_root / e["rel_dir"]
+        d = data_root / e["rel_dir"]
         z = np.load(d / "traj.npz")
         T = int(len(z["state"]))
         ep_meta.append((e, d, z, T, total_frames))
         total_frames += T
 
-    mm_path = cache_dir / f"decoded_{len(ep_meta)}eps_{args.image_size}.bin"
-    mm_meta_path = cache_dir / f"decoded_{len(ep_meta)}eps_{args.image_size}.meta.json"
+    cache_digest = compute_episode_cache_digest(
+        [(e["rel_dir"], T) for (e, _d, _z, T, _off) in ep_meta],
+        args.image_size,
+    )
+    mm_stem = f"decoded_{len(ep_meta)}eps_{args.image_size}_{cache_digest}"
+    mm_path = cache_dir / f"{mm_stem}.bin"
+    mm_meta_path = cache_dir / f"{mm_stem}.meta.json"
     need_decode = True
     if mm_path.is_file() and mm_meta_path.is_file():
         saved = json.loads(mm_meta_path.read_text(encoding="utf-8"))
-        if saved.get("total_frames") == total_frames and saved.get("image_size") == args.image_size:
+        if (
+            saved.get("total_frames") == total_frames
+            and saved.get("image_size") == args.image_size
+            and saved.get("episodes_digest") == cache_digest
+        ):
             need_decode = False
 
     t0 = time.perf_counter()
@@ -368,17 +449,26 @@ def main() -> None:
                     print(f"  decoded {idx_ep+1}/{len(ep_meta)} eps ({time.perf_counter()-t0:.1f}s)", flush=True)
         mm_w.flush()
         del mm_w
-        mm_meta_path.write_text(json.dumps({"total_frames": total_frames, "image_size": args.image_size}), encoding="utf-8")
+        mm_meta_path.write_text(
+            json.dumps(
+                {
+                    "total_frames": total_frames,
+                    "image_size": args.image_size,
+                    "episodes_digest": cache_digest,
+                }
+            ),
+            encoding="utf-8",
+        )
 
     train_eps, val_eps = [], []
     for e, _d, z, T, off in ep_meta:
         oh = np.zeros((TASK_DIM,), dtype=np.float32)
-        oh[TASK_ORDER.index(e["task_id"])] = 1.0
+        oh[TASK_ORDER.index(e["task_code"])] = 1.0
         rec = {
             "episode_id": e["episode_id"],
             "state": z["state"][:T].astype(np.float32),
             "action": z["action"][:T].astype(np.float32),
-            "tactile": canonicalize_tactile_grid(z["tactile"][:T].astype(np.uint8)),
+            "tactile": canonicalize_episode_tactile(z["tactile"][:T]),
             "task_oh": oh,
             "frame_offset": off,
         }
@@ -386,6 +476,8 @@ def main() -> None:
             val_eps.append(rec)
         else:
             train_eps.append(rec)
+    if not train_eps:
+        raise ValueError(f"No 'train' split episodes found in {data_root}")
 
     all_s = np.concatenate([e["state"] for e in train_eps], axis=0)
     all_a = np.concatenate([e["action"] for e in train_eps], axis=0)
@@ -407,11 +499,31 @@ def main() -> None:
     )
 
     train_ds = MemmapDiffusionDataset(train_eps, stats, mm_path, total_frames, args.image_size, horizon=args.horizon, is_train=True)
-    val_ds = MemmapDiffusionDataset(val_eps, stats, mm_path, total_frames, args.image_size, horizon=args.horizon, is_train=False)
-    val_indices = np.linspace(0, len(val_ds) - 1, min(len(val_ds), 1024), dtype=int).tolist()
-    val_sub = torch.utils.data.Subset(val_ds, val_indices)
-    train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, num_workers=6, pin_memory=True, drop_last=True, persistent_workers=True)
-    val_loader = DataLoader(val_sub, batch_size=32, shuffle=False, num_workers=2, pin_memory=True, persistent_workers=True)
+    train_loader = DataLoader(
+        train_ds,
+        batch_size=args.batch_size,
+        shuffle=True,
+        num_workers=max(0, args.workers),
+        pin_memory=True,
+        drop_last=len(train_ds) >= args.batch_size,
+        persistent_workers=args.workers > 0,
+    )
+    if val_eps:
+        val_ds = MemmapDiffusionDataset(val_eps, stats, mm_path, total_frames, args.image_size, horizon=args.horizon, is_train=False)
+        val_indices = np.linspace(0, len(val_ds) - 1, min(len(val_ds), 1024), dtype=int).tolist()
+        val_sub = torch.utils.data.Subset(val_ds, val_indices)
+        val_workers = min(2, max(0, args.workers))
+        val_loader: DataLoader | None = DataLoader(
+            val_sub,
+            batch_size=32,
+            shuffle=False,
+            num_workers=val_workers,
+            pin_memory=True,
+            persistent_workers=val_workers > 0,
+        )
+    else:
+        val_loader = None
+        print("[TrainDiffPol] WARNING: No 'val' split episodes found; skipping held-out validation.", flush=True)
 
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model = DiffusionArenaWrapper(
@@ -501,45 +613,63 @@ def main() -> None:
             print(f"[step {step:5d}/{args.steps}] eps_mse={loss.item():.5f} rate={step/dt:.1f} it/s", flush=True)
 
         if step % args.val_every == 0 or step == args.steps:
-            ema_model.eval()
-            val_eps_mses = []
-            val_act_l1s = []
-            with torch.no_grad():
-                for bi, vb in enumerate(val_loader):
-                    vtac = vb.pop("tactile").to(device, non_blocking=True)
-                    vb = {k: v.to(device, non_blocking=True) for k, v in vb.items()}
-                    with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
-                        if use_tactile and ema_model.tactile_encoder is not None:
-                            vb["observation.environment_state"] = ema_model.tactile_encoder(vtac).unsqueeze(1)
-                        vloss, _ = ema_model.policy(vb)
-                    val_eps_mses.append(float(vloss.item()))
-                    if bi < 4:
-                        vb_inf = dict(vb)
-                        vb_inf["observation.images"] = torch.stack(
-                            [vb[f"observation.images.{c}"] for c in CAMERAS], dim=-4
-                        )
+            if val_loader is not None:
+                ema_model.eval()
+                val_eps_mses = []
+                val_act_l1s = []
+                with torch.no_grad():
+                    for bi, vb in enumerate(val_loader):
+                        vtac = vb.pop("tactile").to(device, non_blocking=True)
+                        vb = {k: v.to(device, non_blocking=True) for k, v in vb.items()}
                         with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
-                            gc = ema_model.policy.diffusion._prepare_global_conditioning(vb_inf)
-                            pred = ema_model.policy.diffusion.conditional_sample(gc.shape[0], global_cond=gc)
-                        valid_mask = (~vb["action_is_pad"]).unsqueeze(-1).expand_as(pred).float()
-                        l1 = ((pred.float() - vb["action"].float()).abs() * valid_mask).sum() / valid_mask.sum().clamp_min(1.0)
-                        val_act_l1s.append(float(l1.item()))
-            v_mse = float(np.mean(val_eps_mses))
-            v_l1 = float(np.mean(val_act_l1s))
-            print(f"  [VAL step {step:5d}] val_eps_mse={v_mse:.5f} val_ddim_l1={v_l1:.5f} (best={best_val:.5f})", flush=True)
-            if v_l1 < best_val:
-                best_val = v_l1
+                            if use_tactile and ema_model.tactile_encoder is not None:
+                                vb["observation.environment_state"] = ema_model.tactile_encoder(vtac).unsqueeze(1)
+                            vloss, _ = ema_model.policy(vb)
+                        val_eps_mses.append(float(vloss.item()))
+                        if bi < 4:
+                            vb_inf = dict(vb)
+                            vb_inf["observation.images"] = torch.stack(
+                                [vb[f"observation.images.{c}"] for c in CAMERAS], dim=-4
+                            )
+                            with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=device.type == "cuda"):
+                                gc = ema_model.policy.diffusion._prepare_global_conditioning(vb_inf)
+                                pred = ema_model.policy.diffusion.conditional_sample(gc.shape[0], global_cond=gc)
+                            valid_mask = (~vb["action_is_pad"]).unsqueeze(-1).expand_as(pred).float()
+                            l1 = ((pred.float() - vb["action"].float()).abs() * valid_mask).sum() / valid_mask.sum().clamp_min(1.0)
+                            val_act_l1s.append(float(l1.item()))
+                v_mse = float(np.mean(val_eps_mses))
+                v_l1 = float(np.mean(val_act_l1s))
+                print(f"  [VAL step {step:5d}] val_eps_mse={v_mse:.5f} val_ddim_l1={v_l1:.5f} (best={best_val:.5f})", flush=True)
+                if v_l1 < best_val:
+                    best_val = v_l1
+                    tmp_ckpt = args.out_dir / "best.pt.tmp"
+                    torch.save(
+                        {
+                            "step": step,
+                            "val_loss": v_l1,
+                            "val_eps_mse": v_mse,
+                            "args": ckpt_args,
+                            "stats": stats,
+                            "state_dict": {k: v.cpu() for k, v in ema_model.state_dict().items()},
+                        },
+                        tmp_ckpt,
+                    )
+                    os.replace(tmp_ckpt, args.out_dir / "best.pt")
+            else:
+                print(f"  [VAL step {step:5d}] skipped (no 'val' split); saving last.pt", flush=True)
+                tmp_last = args.out_dir / "last.pt.tmp"
                 torch.save(
                     {
                         "step": step,
-                        "val_loss": v_l1,
-                        "val_eps_mse": v_mse,
+                        "val_loss": None,
+                        "val_eps_mse": None,
                         "args": ckpt_args,
                         "stats": stats,
                         "state_dict": {k: v.cpu() for k, v in ema_model.state_dict().items()},
                     },
-                    args.out_dir / "best.pt",
+                    tmp_last,
                 )
+                os.replace(tmp_last, args.out_dir / "last.pt")
     print(f"[TrainDiffPol] DONE in {(time.perf_counter()-t_start)/60:.1f} min! best_val_l1={best_val:.5f}", flush=True)
 
 

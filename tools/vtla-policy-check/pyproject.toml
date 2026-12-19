@@ -15,6 +15,10 @@ dependencies = [
   "websockets>=14,<16",
 ]
 
+[project.urls]
+Homepage = "https://bench.luban.tech"
+Repository = "https://github.com/luban-arena/vtla-bench"
+
 [project.optional-dependencies]
 test = ["pytest>=8"]
 

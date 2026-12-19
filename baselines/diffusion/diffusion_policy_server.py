@@ -42,7 +42,11 @@ def _pack_array(obj):
 
 def _unpack_array(obj):
     if b"__ndarray__" in obj:
-        return np.ndarray(buffer=obj[b"data"], dtype=np.dtype(obj[b"dtype"]), shape=obj[b"shape"])
+        return np.ndarray(
+            buffer=obj[b"data"],
+            dtype=np.dtype(obj[b"dtype"]),
+            shape=obj[b"shape"],
+        ).copy()
     if b"__npgeneric__" in obj:
         return np.dtype(obj[b"dtype"]).type(obj[b"data"])
     return obj
@@ -76,6 +80,28 @@ def _prompt_to_task_onehot(prompt: str) -> np.ndarray:
             oh[idx] = 1.0
             return oh
     return oh
+
+
+_EMBODIMENT_DOF = {
+    "ar508_l20_bimanual.v1": 46,
+    "ar508_o6_bimanual.v1": 26,
+    "ar508_l20_bimanual_syn6.v1": 26,
+    "ar508_l20_right.v1": 23,
+    "ar508_o6_right.v1": 13,
+    "ar508_l20_right_syn6.v1": 13,
+}
+
+
+def _resolve_embodiment(action_dim: int) -> str:
+    env_emb = os.environ.get("VTLA_EMBODIMENT", "").strip()
+    if env_emb in _EMBODIMENT_DOF and _EMBODIMENT_DOF[env_emb] == action_dim:
+        return env_emb
+    return {
+        46: "ar508_l20_bimanual.v1",
+        26: "ar508_o6_bimanual.v1",
+        23: "ar508_l20_right.v1",
+        13: "ar508_o6_right.v1",
+    }.get(action_dim, "ar508_l20_bimanual.v1")
 
 
 def _canonicalize_side_tactile(arr: np.ndarray) -> np.ndarray:
@@ -133,13 +159,13 @@ class DiffusionArenaModel(nn.Module):
         self.stats = ckpt["stats"]
         self.state_dim_raw = int(len(self.stats["state_mean"]))
         self.action_dim = int(len(self.stats["action_min"]))
-        self.embodiment = "ar508_o6_bimanual.v1" if self.action_dim == 26 else "ar508_l20_bimanual.v1"
+        self.embodiment = _resolve_embodiment(self.action_dim)
         self.use_tactile = not bool(ckpt_args.get("no_tactile", False))
         self.image_size = int(ckpt_args.get("image_size", 192))
         self.crop_size = int(ckpt_args.get("crop_size", 176))
         self.horizon = int(ckpt_args.get("horizon", 48))
         self.tactile_history = int(ckpt_args.get("tactile_history", 4))
-        self.tactile_stride = int(ckpt_args.get("tactile_stride", 10))
+        self.tactile_stride = max(1, int(ckpt_args.get("tactile_stride", 10)))
         self.num_inference_steps = int(ckpt_args.get("num_inference_steps", 16))
 
         state_dim = self.state_dim_raw + TASK_DIM
@@ -202,7 +228,7 @@ class DiffusionArenaModel(nn.Module):
         )
 
         self.state_mean = np.asarray(self.stats["state_mean"], dtype=np.float32)
-        self.state_std = np.asarray(self.stats["state_std"], dtype=np.float32)
+        self.state_std = np.maximum(np.asarray(self.stats["state_std"], dtype=np.float32), 1e-6)
         self.action_min = np.asarray(self.stats["action_min"], dtype=np.float32)
         self.action_span = np.asarray(self.stats["action_span"], dtype=np.float32)
 
@@ -211,7 +237,13 @@ class DiffusionArenaModel(nn.Module):
         self.eval()
 
     @torch.inference_mode()
-    def infer(self, obs: dict, tac_ring: deque[np.ndarray], gen: torch.Generator) -> np.ndarray:
+    def infer(
+        self,
+        obs: dict,
+        tac_ring: deque[np.ndarray],
+        gen: torch.Generator,
+        action_horizon: int = 10,
+    ) -> np.ndarray:
         raw_state = np.asarray(obs["observation.state"], dtype=np.float32).reshape(self.state_dim_raw)
         norm_state = (raw_state - self.state_mean) / self.state_std
         state_t = torch.from_numpy(norm_state).unsqueeze(0).to(self.device)
@@ -221,26 +253,37 @@ class DiffusionArenaModel(nn.Module):
             "observation.state": torch.cat([state_t, task_t], dim=-1).unsqueeze(1),
         }
         if self.use_tactile and self.tactile_encoder is not None:
-            left = _canonicalize_side_tactile(
-                np.asarray(obs.get("observation.tactile.left", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
-            ) / TACTILE_NORM_SCALE
-            right = _canonicalize_side_tactile(
-                np.asarray(obs.get("observation.tactile.right", np.zeros((5, 12, 6), dtype=np.uint8)), dtype=np.float32)
-            ) / TACTILE_NORM_SCALE
+            raw_left = obs.get("observation.tactile.left")
+            left = (
+                np.zeros((5, 12, 6), dtype=np.float32)
+                if raw_left is None
+                else _canonicalize_side_tactile(np.asarray(raw_left, dtype=np.float32)) / TACTILE_NORM_SCALE
+            )
+            raw_right = obs.get("observation.tactile.right")
+            right = (
+                np.zeros((5, 12, 6), dtype=np.float32)
+                if raw_right is None
+                else _canonicalize_side_tactile(np.asarray(raw_right, dtype=np.float32)) / TACTILE_NORM_SCALE
+            )
             tac_ring.append(np.stack([left, right], axis=0))
             H = self.tactile_history
+            ring_stride = max(1, round(self.tactile_stride / max(1, action_horizon)))
             cur = list(tac_ring)
             n = len(cur)
             tac_win = np.empty((H, 2, 5, 12, 6), dtype=np.float32)
             for hi in range(H):
-                idx = max(0, n - 1 - (H - 1 - hi) * self.tactile_stride)
+                idx = max(0, n - 1 - (H - 1 - hi) * ring_stride)
                 tac_win[hi] = cur[idx]
             tac_t = torch.from_numpy(tac_win).unsqueeze(0).to(self.device)
             batch["observation.environment_state"] = self.tactile_encoder(tac_t).unsqueeze(1)
 
         imgs = []
         for arena_cam in ("head_left", "wrist_left", "wrist_right"):
-            img = np.array(obs[f"observation.images.{arena_cam}"], dtype=np.uint8, copy=True)
+            raw_img = obs.get(f"observation.images.{arena_cam}")
+            if raw_img is None:
+                img = np.zeros((self.image_size, self.image_size, 3), dtype=np.uint8)
+            else:
+                img = np.array(raw_img, dtype=np.uint8, copy=True)
             img_t = torch.from_numpy(img).permute(2, 0, 1).to(self.device, dtype=torch.float32) / 255.0
             imgs.append(img_t)
         batch["observation.images"] = torch.stack(imgs, dim=0).unsqueeze(0).unsqueeze(0)
@@ -270,7 +313,7 @@ class ChunkSmoother:
         self.ensemble_k = float(ensemble_k)
         self.ema_alpha = float(ema_alpha)
         max_dq = np.full(self.action_dim, 0.080, dtype=np.float64)
-        max_dq[0:14] = 0.045
+        max_dq[0 : min(14, self.action_dim)] = 0.045
         if self.action_dim == 46:
             max_dq[14:18] = 0.045
             max_dq[30:34] = 0.045
@@ -322,16 +365,21 @@ class ChunkSmoother:
         return out
 
 
+def _contract_observation_keys(embodiment: str, use_tactile: bool) -> list[str]:
+    is_bimanual = "bimanual" in embodiment
+    obs_keys = ["observation.state", "prompt", "observation.images.head_left"]
+    if is_bimanual:
+        obs_keys.append("observation.images.wrist_left")
+    obs_keys.append("observation.images.wrist_right")
+    if use_tactile:
+        if is_bimanual:
+            obs_keys.append("observation.tactile.left")
+        obs_keys.append("observation.tactile.right")
+    return obs_keys
+
+
 def build_metadata(model: DiffusionArenaModel, model_name: str, model_version: str, action_horizon: int) -> dict:
-    obs_keys = [
-        "observation.state",
-        "prompt",
-        "observation.images.head_left",
-        "observation.images.wrist_left",
-        "observation.images.wrist_right",
-    ]
-    if model.use_tactile:
-        obs_keys.extend(["observation.tactile.left", "observation.tactile.right"])
+    obs_keys = _contract_observation_keys(model.embodiment, model.use_tactile)
     image_resize = os.environ.get(
         "IMAGE_RESIZE",
         "stretch" if model.embodiment == "ar508_o6_bimanual.v1" else "letterbox",
@@ -359,41 +407,46 @@ async def run_server() -> None:
     model_version = os.environ.get("MODEL_VERSION", "v1-s1-s7")
 
     model = DiffusionArenaModel(checkpoint_path, device)
-    metadata_bytes = packb(build_metadata(model, model_name, model_version, action_horizon))
-    ring_cap = max(model.tactile_history, (model.tactile_history - 1) * model.tactile_stride + 1)
-    tac_grid = (5, 10, 4) if model.action_dim == 26 else (5, 12, 6)
+    meta_doc = build_metadata(model, model_name, model_version, action_horizon)
+    metadata_bytes = packb(meta_doc)
+    ring_stride = max(1, round(model.tactile_stride / max(1, action_horizon)))
+    ring_cap = (model.tactile_history - 1) * ring_stride + 1
+    tac_grid = (5, 10, 4) if "o6" in model.embodiment else (5, 12, 6)
 
     gen_warm = torch.Generator(device=device).manual_seed(0)
-    dummy_obs = {
+    dummy_obs: dict = {
         "observation.state": np.zeros(model.state_dim_raw, dtype=np.float32),
         "prompt": "Warmup.",
-        "observation.images.head_left": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
-        "observation.images.wrist_left": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
-        "observation.images.wrist_right": np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8),
-        "observation.tactile.left": np.zeros(tac_grid, dtype=np.uint8),
-        "observation.tactile.right": np.zeros(tac_grid, dtype=np.uint8),
     }
-    _ = model.infer(dummy_obs, deque(maxlen=ring_cap), gen_warm)
+    for key in meta_doc["observation_keys"]:
+        if key.startswith("observation.images."):
+            dummy_obs[key] = np.zeros((model.image_size, model.image_size, 3), dtype=np.uint8)
+        elif key.startswith("observation.tactile."):
+            dummy_obs[key] = np.zeros(tac_grid, dtype=np.uint8)
+    _ = model.infer(dummy_obs, deque(maxlen=ring_cap), gen_warm, action_horizon)
     print(f"[DiffPolArena] Warmup done on {device}; listening on ws://0.0.0.0:{port}", flush=True)
 
     async def handler(websocket):
-        await websocket.send(metadata_bytes)
-        tac_ring: deque[np.ndarray] = deque(maxlen=ring_cap)
-        smoother = ChunkSmoother(action_dim=model.action_dim, action_horizon=action_horizon, chunk_size=model.horizon)
-        gen = torch.Generator(device=device).manual_seed(2026)
-        cur_ep: str | None = None
-        async for raw in websocket:
-            obs = unpackb(raw)
-            ep_id = obs.get("vtla.episode_id")
-            step = obs.get("vtla.step", 0)
-            if ep_id != cur_ep or step == 0:
-                tac_ring.clear()
-                smoother.reset()
-                gen = torch.Generator(device=device).manual_seed(2026)
-                cur_ep = ep_id
-            raw_chunk = model.infer(obs, tac_ring, gen)
-            actions = smoother.step_chunk(raw_chunk, obs["observation.state"])
-            await websocket.send(packb({"actions": actions}))
+        try:
+            await websocket.send(metadata_bytes)
+            tac_ring: deque[np.ndarray] = deque(maxlen=ring_cap)
+            smoother = ChunkSmoother(action_dim=model.action_dim, action_horizon=action_horizon, chunk_size=model.horizon)
+            gen = torch.Generator(device=device).manual_seed(2026)
+            cur_ep: str | None = None
+            async for raw in websocket:
+                obs = unpackb(raw)
+                ep_id = obs.get("vtla.episode_id")
+                step = obs.get("vtla.step", 0)
+                if ep_id != cur_ep or step == 0:
+                    tac_ring.clear()
+                    smoother.reset()
+                    gen = torch.Generator(device=device).manual_seed(2026)
+                    cur_ep = ep_id
+                raw_chunk = model.infer(obs, tac_ring, gen, action_horizon)
+                actions = smoother.step_chunk(raw_chunk, obs["observation.state"])
+                await websocket.send(packb({"actions": actions}))
+        except websockets.exceptions.ConnectionClosed:
+            return
 
     async with websockets.serve(handler, "0.0.0.0", port, compression=None, max_size=64 * 1024 * 1024):
         await asyncio.Future()

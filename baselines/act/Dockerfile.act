@@ -7,7 +7,7 @@ ARG MODEL_NAME=act-touch
 ARG MODEL_VERSION=v4-pub350-s1-s7
 
 USER root
-COPY act_policy_server.py /app/act_policy_server.py
+COPY baselines/act/act_policy_server.py /app/act_policy_server.py
 COPY ${CHECKPOINT_FILE} /opt/models/best.pt
 RUN chmod -R a+rX /app/act_policy_server.py /opt/models/best.pt
 

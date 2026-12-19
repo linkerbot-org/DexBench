@@ -19,18 +19,18 @@
     "arm_right_AR5_5_08R_W4C4A6_joint_5",
     "arm_right_AR5_5_08R_W4C4A6_joint_6",
     "arm_right_AR5_5_08R_W4C4A6_joint_7",
-    "hand_left_lh_thumb_cmc_pitch",
-    "hand_left_lh_thumb_cmc_yaw",
-    "hand_left_lh_index_mcp_pitch",
-    "hand_left_lh_middle_mcp_pitch",
-    "hand_left_lh_ring_mcp_pitch",
-    "hand_left_lh_pinky_mcp_pitch",
-    "hand_right_rh_thumb_cmc_pitch",
-    "hand_right_rh_thumb_cmc_yaw",
-    "hand_right_rh_index_mcp_pitch",
-    "hand_right_rh_middle_mcp_pitch",
-    "hand_right_rh_ring_mcp_pitch",
-    "hand_right_rh_pinky_mcp_pitch"
+    "lh_thumb_cmc_pitch",
+    "lh_thumb_cmc_yaw",
+    "lh_index_mcp_pitch",
+    "lh_middle_mcp_pitch",
+    "lh_ring_mcp_pitch",
+    "lh_pinky_mcp_pitch",
+    "rh_thumb_cmc_pitch",
+    "rh_thumb_cmc_yaw",
+    "rh_index_mcp_pitch",
+    "rh_middle_mcp_pitch",
+    "rh_ring_mcp_pitch",
+    "rh_pinky_mcp_pitch"
   ],
   "tactile_sides": [
     "left",
@@ -49,10 +49,6 @@
       "tactile_grid": [
         10,
         4
-      ],
-      "canonical_tactile_grid": [
-        12,
-        6
       ]
     },
     "right": {
@@ -60,10 +56,6 @@
       "tactile_grid": [
         10,
         4
-      ],
-      "canonical_tactile_grid": [
-        12,
-        6
       ]
     }
   }
