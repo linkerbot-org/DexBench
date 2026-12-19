@@ -1,7 +1,7 @@
-# Luban Arena · Dex System 0 Benchmark（原 VTLA-Bench）
+# LinkerBot DexBench（原 VTLA-Bench · Luban Arena）
 
-> **定位升级（`v1.1`）**：原 *VTLA-Bench* 正式升级为 **Dex System 0 Benchmark**，聚焦 **S2 / S1 / S0** 分层架构下灵巧手最后一厘米的接触物理、高频触觉反射与力安全边界评测，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim` 镜像与全部历史榜单数据。
-> **边界说明**：本基准专攻 **桌面双臂/单臂 + 多指灵巧手（LinkerHand L20 / O6）接触层 Dex System 0**，不包含移动底盘或双足全身平衡。新增 **100 / 200 Hz 去视觉高频赛道（`--track s0 --control-hz 200`）** 见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)。
+> **定位升级（`v1.1`）**：原 *VTLA-Bench* 正式更名为 **LinkerBot DexBench**，统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.3.2` 镜像与全部历史榜单数据。
+> **边界说明**：本基准专攻 **桌面双臂/单臂 + 多指灵巧手（LinkerHand L20 / O6）接触与操作**，不包含移动底盘或双足全身平衡。新增 **100 / 200 Hz 去视觉高频赛道（`--track s0 --control-hz 200`）** 见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)。
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)

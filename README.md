@@ -1,7 +1,7 @@
-# Luban Arena · Dex System 0 Benchmark (formerly VTLA-Bench)
+# LinkerBot DexBench (formerly VTLA-Bench · Luban Arena)
 
-> **Positioning Upgrade (`v1.1`)**: Formerly branded *VTLA-Bench*, **Dex System 0 Benchmark** evaluates contact-rich **dexterous hand System 0** physics (tactile slip arrest, blind compliance, force safety, and deformable manipulation) across **S2 / S1 / S0** architectures—keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim`, and all historical leaderboard scores.
-> **Scope Note**: Tabletop bimanual/single-arm dexterous contact layer (**LinkerHand L20 / O6**), not bipedal whole-body locomotion. See [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md) for the new **100 / 200 Hz camera-free Dex System 0 track** (`--track s0 --control-hz 200`).
+> **Positioning Upgrade (`v1.1`)**: Formerly branded *VTLA-Bench*, **LinkerBot DexBench** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.3.2`, and all historical leaderboard scores.
+> **Scope Note**: Tabletop bimanual/single-arm dexterous contact layer (**LinkerHand L20 / O6**), not bipedal whole-body locomotion. See [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md) for the **100 / 200 Hz camera-free Dex System 0 track** (`--track s0 --control-hz 200`).
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
