@@ -24,6 +24,7 @@
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
 - **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2` (`:v1.3`, `:latest`)
+- **Public RL Train VecEnv (`S1`, 64-Env GPU MJWarp, `28.57 / 100 / 200 Hz`, Hidden Eval Isolated)**: [envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)
 - **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: [Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 - **Public Simulation & VBD Tactile Assets (OpenUSD Robots/Parts + 10-Finger VBD Elastomer Mesh)**: [Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena Plugin (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
 - **中文参赛与协议文档**: [Dex System 0 高频赛道规格](docs/dex-system0-track.zh-CN.md) · [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
@@ -99,6 +100,8 @@ On `s1_grasp_slip_recovery` (AR5-08 + O6, unmodified `seven-scene-0.3.2`, zero p
 ## Repository Structure
 
 ```text
+├── envs/                      # Public sanitized GPU-vectorized RL Train VecEnvs (train-vs-hidden seed firewall)
+│   └── s1_dex_s0_vec/         # S1 64-env MJWarp Residual PPO env (28.57 / 100 / 200 Hz) + trainer + S0 server
 ├── assets/                    # Benchmark visual overview
 ├── starter/                   # Minimal evolabs.vtla.policy.v1 WebSocket starter & Agent API adapter
 │   ├── Dockerfile

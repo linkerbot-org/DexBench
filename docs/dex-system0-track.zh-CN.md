@@ -31,9 +31,11 @@
 
 ---
 
-## 3. 快速运行 Dex System 0 本地闭环评测（200 Hz）
+## 3. 公开并行 RL 训练环境 & 快速运行 Dex System 0 本地闭环评测（200 Hz）
 
-1. 启动去视觉、零渲染、`action_horizon=1` 的最小模板服务：
+已开放脱敏版 **64-Env GPU 并行训练环境（S1 · 支持 `28.57 / 100 / 200 Hz`，内置训练种子 `[1, 19999]` 防火墙，严禁接触开发/留出/隐藏测试种子）**：见 [envs/s1_dex_s0_vec/README.md](../envs/s1_dex_s0_vec/README.md)。
+
+1. 启动去视觉、零渲染、`action_horizon=1` 的最小模板服务（或用 `envs/s1_dex_s0_vec/serve_s0_policy.py` 加载自训 RL 权重）：
 
 ```bash
 VTLA_PORT=8000 VTLA_EMBODIMENT=ar508_o6_bimanual.v1 python3 starter/s0_reflex_server.py
