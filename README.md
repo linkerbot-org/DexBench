@@ -1,8 +1,11 @@
-# VTLA-Bench: Bimanual Dexterous Visuo-Tactile-Language-Action Benchmark
+# Luban Arena · Dex System 0 Benchmark (formerly VTLA-Bench)
+
+> **Positioning Upgrade (`v1.1`)**: Formerly branded *VTLA-Bench*, **Dex System 0 Benchmark** evaluates contact-rich **dexterous hand System 0** physics (tactile slip arrest, blind compliance, force safety, and deformable manipulation) across **S2 / S1 / S0** architectures—keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim`, and all historical leaderboard scores.
+> **Scope Note**: Tabletop bimanual/single-arm dexterous contact layer (**LinkerHand L20 / O6**), not bipedal whole-body locomotion. See [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md) for the new **100 / 200 Hz camera-free Dex System 0 track** (`--track s0 --control-hz 200`).
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
-[![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.3-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
+[![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.3.2-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
 [![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
 [![HF Assets](https://img.shields.io/badge/%F0%9F%A4%97%20Assets-vtla--bench--assets-d97706)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
 [![ModelScope](https://img.shields.io/badge/ModelScope-vtla--bench--dataset-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
@@ -20,10 +23,10 @@
 **VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
-- **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.3` (`latest`)
+- **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2` (`:v1.3`, `:latest`)
 - **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: [Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 - **Public Simulation & VBD Tactile Assets (OpenUSD Robots/Parts + 10-Finger VBD Elastomer Mesh)**: [Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena Plugin (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
-- **中文参赛与协议文档**: [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
+- **中文参赛与协议文档**: [Dex System 0 高频赛道规格](docs/dex-system0-track.zh-CN.md) · [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
 
 ---
 
@@ -58,24 +61,33 @@ All 12 official BC/VLA baselines are trained strictly offline on the public 350-
 
 `v1.1` unifies **LinkerHand L20 (`ar508_l20_bimanual.v1`, 46-DoF)** and **LinkerHand O6 (`ar508_o6_bimanual.v1`, 26-DoF)** evaluation under a single active suite (`seven-scene-0.3.2`, `judge_hash = 2fa1eb0eba036454`), aligns bimanual airborne cup-nesting (`S6`), dynamic any-can target binding (`S1`), `TabletopAuthority` collision hygiene, and upgrades `S7` to a **zero-clipping 90-bristle dynamic spring-hinge silicone mystery-box curtain** (`Newton 1.5.1 SolverVBD`, audited `<= 0.024%` pre-lift ball RGB visibility across all 3 cameras):
 
-| Model | Embodiment | Mode | Modalities / Type | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
-|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| *Scripted Oracle Ref* | *L20 / O6* | *Ref* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
-| **hybrid-rua-no-llm** | O6 (`26-DoF`) | `Offline` | Hybrid RUA (Rules + ACT-Touch + Skills) | **15.575** | 3.00 | **1.80** | 1.35 | 1.57 | 1.50 | **2.25** | **97.55** *(5/5)* |
-| **hybrid-rua-gemini4neon** | O6 (`26-DoF`) | `Online / API` | Hybrid RUA (VLM + ACT-Touch + Skills) | **14.301** | 0.00 | 0.00 | 0.45 | 0.00 | 0.00 | **2.25** | **97.40** *(5/5)* |
-| **pure-rua-direct-gemini4neon** | O6 (`26-DoF`) | `Online / API` | Pure RUA (0-GPU VLM + Skills) | **9.314** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.12 | **64.07** *(3/5)* |
-| **ACT-Vision** | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **5.578** | **3.15** | 1.50 | **1.80** | 1.35 | **1.88** | **2.25** | 27.12 *(1/5)* |
-| **ACT-Touch** | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.664** | 2.55 | 0.90 | **0.90** | **2.25** | **11.85** | **2.25** | 4.95 |
-| **ACT-Touch** | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.279** | 2.77 | **1.80** | 0.90 | 1.12 | 1.35 | **2.25** | 12.75 |
-| **ACT-Vision** | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **2.046** | **3.30** | **1.80** | **0.90** | 0.90 | 1.20 | 1.57 | 4.65 |
-| **DiffPol-Vision** | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **2.046** | 0.60 | **1.80** | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
-| **SmolVLA-Touch** | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
-| **SmolVLA-Vision** | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **1.521** | 0.75 | **1.80** | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
-| **SmolVLA-Vision** | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | **5.40** |
-| **DiffPol-Touch** | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
-| **SmolVLA-Touch** | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
-| **DiffPol-Vision** | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
-| **DiffPol-Touch** | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
+| Model | Arch Layer | Embodiment | Mode | Modalities / Type | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
+|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| *Scripted Oracle Ref* | *Oracle* | *L20 / O6* | *Ref* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
+| **hybrid-rua-no-llm** | `S1+S0` | O6 (`26-DoF`) | `Offline` | Hybrid RUA (Rules + ACT-Touch + Skills) | **15.575** | 3.00 | **1.80** | 1.35 | 1.57 | 1.50 | **2.25** | **97.55** *(5/5)* |
+| **hybrid-rua-gemini4neon** | `S2+S0` | O6 (`26-DoF`) | `Online / API` | Hybrid RUA (VLM + ACT-Touch + Skills) | **14.301** | 0.00 | 0.00 | 0.45 | 0.00 | 0.00 | **2.25** | **97.40** *(5/5)* |
+| **pure-rua-direct-gemini4neon** | `S2` | O6 (`26-DoF`) | `Online / API` | Pure RUA (0-GPU VLM + Skills) | **9.314** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.12 | **64.07** *(3/5)* |
+| **ACT-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **5.578** | **3.15** | 1.50 | **1.80** | 1.35 | **1.88** | **2.25** | 27.12 *(1/5)* |
+| **ACT-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.664** | 2.55 | 0.90 | **0.90** | **2.25** | **11.85** | **2.25** | 4.95 |
+| **ACT-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.279** | 2.77 | **1.80** | 0.90 | 1.12 | 1.35 | **2.25** | 12.75 |
+| **ACT-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **2.046** | **3.30** | **1.80** | **0.90** | 0.90 | 1.20 | 1.57 | 4.65 |
+| **DiffPol-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **2.046** | 0.60 | **1.80** | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
+| **SmolVLA-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
+| **SmolVLA-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **1.521** | 0.75 | **1.80** | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
+| **SmolVLA-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | **5.40** |
+| **DiffPol-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
+| **SmolVLA-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
+| **DiffPol-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
+| **DiffPol-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
+
+### Dex System 0 Reference Ablation (`S1` · 140 Untouched Held-Out Episodes `30101–30120`)
+*(Separate controlled reference study — not mixed into the 35-episode `G=verified` arena table above)*
+
+On `s1_grasp_slip_recovery` (AR5-08 + O6, unmodified `seven-scene-0.3.2`, zero privileged leakage), decoupling **S1 visual localization** from **tactile System 0 Residual PPO** drives completion from `5%` to **`60%`** (`0/20` pre-load overgrip, `0/20` drop, `10×` literal `100.00` scores):
+- **A · Phase-clean Prior (0-RL)**: `1/20 (5%)`, `mean_J = 10.85` · **E0 · Vision + Prior (0-RL)**: `2/20 (10%)`, `mean_J = 15.94`
+- **B · Residual PPO-Proprio**: `4/20 (20%)`, `mean_J = 27.33` · **C · Run 12b Tactile Masked**: `0/20 (0%)`, `mean_J = 7.71` (`20/20` overgrip, `p=0.031` vs D)
+- **D · Run 12b Blind Tactile**: `6/20 (30%)`, `mean_J = 37.97` (`Near 5/9 · Shifted 1/11`) · **E1 · Vision + Frozen Run 12b**: `4/20 (20%)`, `mean_J = 30.89`
+- **E2 · Vision (S1) + Tactile Residual PPO (S0)**: **`12/20 (60%)`**, **`mean_J = 63.63`** (`Near 7/9 · Shifted 5/11`, `0/20` overgrip, `0/20` drop)
 
 > **Key Takeaways & Arena Telemetry**:
 > - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`, `seven-scene-0.3.2`), three O6 **RUA / skill-composed controllers** pass **13/15 blind `S7` episodes** (`hybrid-rua-no-llm`: `5/5`, `97.55`; `hybrid-rua-gemini4neon`: `5/5`, `97.40`; `pure-rua-direct-gemini4neon`: `3/5`, `64.07`), yet still score `0/90` completions across `S1–S6`, showing strong headroom on contact-rich rigid/bimanual/deformable tasks.
