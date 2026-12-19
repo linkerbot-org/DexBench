@@ -14,13 +14,21 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections import deque
+from collections.abc import Sequence
 import functools
+import io
 import sys
 from pathlib import Path
+from typing import Any
 
 import msgpack
 import numpy as np
 import websockets
+
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover
+    Image = None  # type: ignore[assignment]
 
 _REPO_SRC = Path(__file__).resolve().parents[1] / "src"
 if _REPO_SRC.is_dir():
@@ -52,7 +60,9 @@ def _pack_array(obj):
 
 def _unpack_array(obj):
     if b"__ndarray__" in obj:
-        return np.ndarray(buffer=obj[b"data"], dtype=np.dtype(obj[b"dtype"]), shape=obj[b"shape"]).copy()
+        return np.ndarray(
+            buffer=obj[b"data"], dtype=np.dtype(obj[b"dtype"]), shape=obj[b"shape"]
+        ).copy()
     if b"__npgeneric__" in obj:
         return np.dtype(obj[b"dtype"]).type(obj[b"data"])
     return obj
@@ -62,8 +72,47 @@ packb = functools.partial(msgpack.packb, default=_pack_array, use_bin_type=True)
 unpackb = functools.partial(msgpack.unpackb, object_hook=_unpack_array, raw=False)
 
 
+def _transform_encoded_image_bytes(raw: bytes, gain: float, bias: float) -> bytes | None:
+    if Image is None:
+        raise RuntimeError("Pillow is required to decode compressed observation images")
+    with Image.open(io.BytesIO(raw)) as src:
+        fmt = src.format or "JPEG"
+        arr = np.asarray(src.convert("RGB"), dtype=np.float32)
+    if arr.size == 0 or arr.max() <= 0.0:
+        return None
+    shifted = np.clip(arr * gain + bias, 0.0, 255.0).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(shifted, mode="RGB").save(buf, format=fmt)
+    return buf.getvalue()
+
+
+def _perturb_image_value(val: Any, gain: float, bias: float) -> Any:
+    if isinstance(val, (bytes, bytearray, memoryview)):
+        raw_out = _transform_encoded_image_bytes(bytes(val), gain, bias)
+        if raw_out is None:
+            return val
+        if isinstance(val, bytearray):
+            return bytearray(raw_out)
+        return memoryview(raw_out) if isinstance(val, memoryview) else raw_out
+    if isinstance(val, np.ndarray) and val.ndim == 1 and val.dtype == np.uint8:
+        raw_out = _transform_encoded_image_bytes(val.tobytes(), gain, bias)
+        return val.copy() if raw_out is None else np.frombuffer(raw_out, dtype=np.uint8).copy()
+    im = np.asarray(val, dtype=np.float32)
+    if im.size > 0 and im.max() > 0.0:
+        return np.clip(im * gain + bias, 0.0, 255.0).astype(np.uint8)
+    return val
+
+
 class EpisodePerturber:
-    def __init__(self, mode: str, factor: str, level: str, seed: int, instance_index: int, task_id: str) -> None:
+    def __init__(
+        self,
+        mode: str,
+        factor: str,
+        level: str,
+        seed: int,
+        instance_index: int,
+        task_id: str,
+    ) -> None:
         self.mode = mode
         self.factor = factor
         self.level = level
@@ -73,9 +122,18 @@ class EpisodePerturber:
         self.runner: TactileConditionRunner | None = None
         self._runner_shape: tuple[int, ...] | None = None
         self.delay_frames: int = 0
-        self.delay_buf: deque[np.ndarray] = deque()
+        self.delay_buf: deque[tuple[np.ndarray, bool]] = deque()
         self.last_valid_tac: np.ndarray | None = None
         self.step_idx: int = 0
+        self.last_episode_id: Any = None
+
+    def reset(self) -> None:
+        self.delay_buf.clear()
+        self.last_valid_tac = None
+        self.step_idx = 0
+        self.last_episode_id = None
+        if self.runner is not None:
+            self.runner.reset()
 
     def _ensure_runner(self, tac_shape: tuple[int, ...]) -> TactileConditionRunner:
         if self.runner is not None and self._runner_shape == tac_shape:
@@ -105,9 +163,41 @@ class EpisodePerturber:
             shape=tac_shape,
         )
         self._runner_shape = tac_shape
+        self.delay_buf.clear()
+        self.last_valid_tac = None
         return self.runner
 
+    def _deliver_tactile(self, out_tac: np.ndarray, transport_valid: bool) -> np.ndarray:
+        if self.delay_frames > 0:
+            self.delay_buf.append((out_tac, bool(transport_valid)))
+            if len(self.delay_buf) <= self.delay_frames:
+                return np.zeros_like(out_tac)
+            arrived_tac, delivered_valid = self.delay_buf.popleft()
+        else:
+            arrived_tac, delivered_valid = out_tac, bool(transport_valid)
+
+        if not delivered_valid:
+            return (
+                self.last_valid_tac.copy()
+                if self.last_valid_tac is not None
+                else np.zeros_like(arrived_tac)
+            )
+        self.last_valid_tac = arrived_tac.copy()
+        return arrived_tac
+
     def apply(self, obs: dict) -> dict:
+        ep_id = obs.get("vtla.episode_id")
+        raw_step = obs.get("vtla.step")
+        step_val = None if raw_step is None else int(raw_step)
+        if (
+            bool(obs.get("vtla.reset"))
+            or (ep_id is not None and self.last_episode_id is not None and ep_id != self.last_episode_id)
+            or (step_val == 0 and self.step_idx > 0)
+        ):
+            self.reset()
+        if ep_id is not None:
+            self.last_episode_id = ep_id
+
         if self.mode == "intact":
             return obs
 
@@ -124,26 +214,16 @@ class EpisodePerturber:
 
         if self.mode in ("perturb", "sens_ood", "ood_mix") and (has_l or has_r):
             ref = np.asarray(obs["observation.tactile.left" if has_l else "observation.tactile.right"], dtype=np.uint8)
-            side_shape = ref.shape
-            left = np.asarray(obs["observation.tactile.left"], dtype=np.uint8) if has_l else np.zeros(side_shape, dtype=np.uint8)
-            right = np.asarray(obs["observation.tactile.right"], dtype=np.uint8) if has_r else np.zeros(side_shape, dtype=np.uint8)
+            left = np.asarray(obs["observation.tactile.left"], dtype=np.uint8) if has_l else np.zeros(ref.shape, dtype=np.uint8)
+            right = np.asarray(obs["observation.tactile.right"], dtype=np.uint8) if has_r else np.zeros(ref.shape, dtype=np.uint8)
             both = np.stack([left, right], axis=0)
             runner = self._ensure_runner(both.shape)
-            tick = int(obs.get("vtla.step", self.step_idx))
+            tick = self.step_idx if step_val is None else step_val
             frame = runner.step(both, capture_tick=tick)
             out_tac = frame.counts.copy()
             if self.mode in ("sens_ood", "ood_mix") and self.task_id == "s7_vbd_blind_ball_grasp":
                 out_tac[1, 0, :, :] = 0
-            if not frame.transport_valid:
-                out_tac = self.last_valid_tac.copy() if self.last_valid_tac is not None else np.zeros_like(out_tac)
-            else:
-                self.last_valid_tac = out_tac.copy()
-            if self.delay_frames > 0:
-                self.delay_buf.append(out_tac)
-                d_steps = 1 if self.delay_frames <= 1 else min(self.delay_frames, 2)
-                delivered = np.zeros_like(out_tac) if len(self.delay_buf) <= d_steps else self.delay_buf.popleft()
-            else:
-                delivered = out_tac
+            delivered = self._deliver_tactile(out_tac, bool(frame.transport_valid))
             if has_l:
                 obs["observation.tactile.left"] = delivered[0]
             if has_r:
@@ -157,9 +237,7 @@ class EpisodePerturber:
             bias = -15.0 if (self.instance_index % 2 == 0) else 20.0
             for k in list(obs.keys()):
                 if k.startswith("observation.images."):
-                    im = np.asarray(obs[k], dtype=np.float32)
-                    if im.max() > 0:
-                        obs[k] = np.clip(im * gain + bias, 0.0, 255.0).astype(np.uint8)
+                    obs[k] = _perturb_image_value(obs[k], gain, bias)
             return obs
 
         if self.mode == "sem_ood":
@@ -209,8 +287,7 @@ async def run_proxy(args: argparse.Namespace) -> None:
                     await up_ws.send(raw_obs)
                 else:
                     obs = unpackb(raw_obs)
-                    obs_p = pert.apply(obs)
-                    await up_ws.send(packb(obs_p))
+                    await up_ws.send(packb(pert.apply(obs)))
                 raw_act = await up_ws.recv()
                 await client_ws.send(raw_act)
 
@@ -225,16 +302,24 @@ async def run_proxy(args: argparse.Namespace) -> None:
         await asyncio.Future()
 
 
-def main() -> None:
+def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Transparent VTLA-Bench observation perturbation WebSocket proxy.")
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--upstream", required=True)
-    p.add_argument("--mode", choices=("intact", "masked", "perturb", "sens_ood", "vis_app", "sem_ood", "ood_mix"), required=True)
+    p.add_argument(
+        "--mode",
+        choices=("intact", "masked", "perturb", "sens_ood", "vis_app", "sem_ood", "ood_mix"),
+        required=True,
+    )
     p.add_argument("--factor", default="noise")
     p.add_argument("--level", default="L1")
     p.add_argument("--seeds", default="1,2,3,4,5")
     p.add_argument("--task-id", default="s7_vbd_blind_ball_grasp")
-    asyncio.run(run_proxy(p.parse_args()))
+    return p
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    asyncio.run(run_proxy(build_arg_parser().parse_args(argv)))
 
 
 if __name__ == "__main__":

@@ -17,11 +17,22 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import json
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+EXPECTED_TASKS = (
+    "s1_grasp_slip_recovery",
+    "s2_inhand_reorient",
+    "s3_blind_insertion",
+    "s4_bimanual_screw",
+    "s5_tactile_handover",
+    "s6_vbd_cup_stack",
+    "s7_vbd_blind_ball_grasp",
+)
 
 
 def _load_video_frame_times(ep_dir: Path, physics_hz: int) -> np.ndarray | None:
@@ -44,24 +55,46 @@ def _load_video_frame_times(ep_dir: Path, physics_hz: int) -> np.ndarray | None:
 
 def build_episode_stages(ep_dir: Path, *, split_post_tail: bool = False) -> dict[str, Any]:
     audit_path = ep_dir / "audit.json"
-    ep_meta_path = ep_dir / "episode.json"
-    psa_path = ep_dir / "public-state-action.npz"
+    ep_meta_path = (
+        ep_dir / "episode.json" if (ep_dir / "episode.json").is_file() else ep_dir / "meta.json"
+    )
+    psa_path = (
+        ep_dir / "public-state-action.npz"
+        if (ep_dir / "public-state-action.npz").is_file()
+        else ep_dir / "traj.npz"
+    )
     if not audit_path.is_file() or not ep_meta_path.is_file() or not psa_path.is_file():
         raise FileNotFoundError(f"Missing required files in {ep_dir}")
 
     audit = json.loads(audit_path.read_text(encoding="utf-8"))
     ep_meta = json.loads(ep_meta_path.read_text(encoding="utf-8"))
-    psa = np.load(psa_path, allow_pickle=False)
-    ctrl_time_s = np.asarray(psa["time_s"], dtype=np.float64)
-    n_ctrl = int(len(ctrl_time_s))
-    duration_s = float(ep_meta.get("duration_s", ctrl_time_s[-1] if n_ctrl else 0.0))
     physics_hz = int(ep_meta.get("physics_hz", 2000))
-    control_hz = int(ep_meta.get("control_hz", 100))
+    control_hz = int(ep_meta.get("control_hz", ep_meta.get("fps", 100)))
+    if control_hz <= 0:
+        raise ValueError(f"control_hz must be positive in {ep_meta_path}, got {control_hz}")
+
+    with np.load(psa_path, allow_pickle=False) as psa:
+        if "time_s" in psa:
+            ctrl_time_s = np.asarray(psa["time_s"], dtype=np.float64)
+        else:
+            if "state" in psa:
+                n_steps = int(psa["state"].shape[0])
+            elif "action" in psa:
+                n_steps = int(psa["action"].shape[0])
+            else:
+                n_steps = int(ep_meta.get("n_frames", 0))
+            ctrl_time_s = np.arange(n_steps, dtype=np.float64) / float(control_hz)
+
+    n_ctrl = int(len(ctrl_time_s))
+    duration_s = float(ep_meta.get("duration_s", float(ctrl_time_s[-1]) if n_ctrl else 0.0))
 
     vid_time_s = _load_video_frame_times(ep_dir, physics_hz)
     n_vid = int(len(vid_time_s)) if vid_time_s is not None else None
 
-    raw_checks = [c for c in (audit.get("checks") or []) if c.get("time_s") is not None]
+    raw_checks = sorted(
+        (c for c in (audit.get("checks") or []) if c.get("time_s") is not None),
+        key=lambda c: float(c["time_s"]),
+    )
     stages: list[dict[str, Any]] = []
     prev_t = 0.0
     prev_c = 0
@@ -69,15 +102,27 @@ def build_episode_stages(ep_dir: Path, *, split_post_tail: bool = False) -> dict
     for i, chk in enumerate(raw_checks):
         t_milestone = float(chk["time_s"])
         is_last = i == len(raw_checks) - 1
-        end_t = duration_s if (is_last and not split_post_tail) else max(prev_t, min(t_milestone, duration_s))
+        end_t = (
+            duration_s
+            if (is_last and not split_post_tail)
+            else max(prev_t, min(t_milestone, duration_s))
+        )
 
         c_start = prev_c
-        c_end = n_ctrl if (is_last and not split_post_tail) else int(np.searchsorted(ctrl_time_s, end_t, side="right"))
+        c_end = (
+            n_ctrl
+            if (is_last and not split_post_tail)
+            else int(np.searchsorted(ctrl_time_s, end_t, side="right"))
+        )
         c_end = max(c_start, min(c_end, n_ctrl))
 
         if vid_time_s is not None and n_vid is not None and prev_v is not None:
             v_start: int | None = prev_v
-            v_end: int | None = n_vid if (is_last and not split_post_tail) else int(np.searchsorted(vid_time_s, end_t, side="right"))
+            v_end: int | None = (
+                n_vid
+                if (is_last and not split_post_tail)
+                else int(np.searchsorted(vid_time_s, end_t, side="right"))
+            )
             v_end = max(v_start, min(v_end, n_vid))
         else:
             v_start, v_end = None, None
@@ -119,10 +164,16 @@ def build_episode_stages(ep_dir: Path, *, split_post_tail: bool = False) -> dict
             }
         )
 
+    resolved_ep = ep_dir.resolve()
+    default_task_id = (
+        resolved_ep.parent.parent.name
+        if resolved_ep.parent.name == "episodes"
+        else resolved_ep.parent.name
+    )
     return {
         "schema": "evolabs.vtla_bench.episode_stages.v1",
-        "episode_id": str(ep_meta.get("episode_id", ep_dir.name)),
-        "task_id": str(ep_meta.get("task_id", ep_dir.parent.parent.name)),
+        "episode_id": str(ep_meta.get("episode_id", resolved_ep.name)),
+        "task_id": str(ep_meta.get("task_id", default_task_id)),
         "duration_s": round(duration_s, 6),
         "physics_hz": physics_hz,
         "control_hz": control_hz,
@@ -134,32 +185,64 @@ def build_episode_stages(ep_dir: Path, *, split_post_tail: bool = False) -> dict
     }
 
 
-def discover_episode_dirs(root: Path) -> list[Path]:
-    if (root / "audit.json").is_file() and (root / "episode.json").is_file():
-        return [root]
-    if (root / "episodes").is_dir():
-        return sorted(
-            d for d in (root / "episodes").iterdir() if d.is_dir() and (d / "audit.json").is_file()
+def _collect_task_episodes(task_dir: Path) -> list[Path]:
+    found: list[Path] = []
+    ep_root = task_dir / "episodes"
+    if ep_root.is_dir():
+        found.extend(
+            sorted(d for d in ep_root.iterdir() if d.is_dir() and (d / "audit.json").is_file())
         )
-    search_root = (root / "o6") if (not any((root / p).is_dir() for p in ("s1_grasp_slip_recovery",)) and (root / "o6").is_dir()) else root
+    found.extend(
+        sorted(
+            d
+            for d in task_dir.iterdir()
+            if d.is_dir() and d.name not in ("episodes", "o6") and (d / "audit.json").is_file()
+        )
+    )
+    return found
+
+
+def discover_episode_dirs(root: Path) -> list[Path]:
+    if not root.exists():
+        return []
+    if (root / "audit.json").is_file():
+        return [root]
+    if not root.is_dir():
+        return []
+
+    direct_task_eps = _collect_task_episodes(root)
+    if direct_task_eps:
+        return direct_task_eps
+
+    search_root = (
+        root / "o6"
+        if (not any((root / p).is_dir() for p in EXPECTED_TASKS) and (root / "o6").is_dir())
+        else root
+    )
     out: list[Path] = []
     for task_dir in sorted(search_root.iterdir()):
-        if not task_dir.is_dir():
+        if not task_dir.is_dir() or task_dir.name == "o6":
             continue
-        ep_root = task_dir / "episodes"
-        if ep_root.is_dir():
-            out.extend(
-                sorted(d for d in ep_root.iterdir() if d.is_dir() and (d / "audit.json").is_file())
-            )
+        out.extend(_collect_task_episodes(task_dir))
     return out
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description="Generate per-episode stages.json from audit.json milestones.")
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="Generate per-episode stages.json from audit.json milestones."
+    )
     ap.add_argument("path", type=Path, help="Episode dir, task dir, or dataset root dir")
-    ap.add_argument("--dry-run", action="store_true", help="Print generated JSON for first episode without writing")
-    ap.add_argument("--split-post-tail", action="store_true", help="Emit separate post_settle segment after last milestone")
-    args = ap.parse_args()
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print generated JSON for first episode without writing",
+    )
+    ap.add_argument(
+        "--split-post-tail",
+        action="store_true",
+        help="Emit separate post_settle segment after last milestone",
+    )
+    args = ap.parse_args(argv)
 
     ep_dirs = discover_episode_dirs(args.path)
     if not ep_dirs:

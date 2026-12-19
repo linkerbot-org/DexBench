@@ -12,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import io
 import json
@@ -34,7 +35,8 @@ def _pack_one_episode(job: tuple[str, str, str, int, int]) -> str:
     if off_path.is_file() and jpack_path.is_file():
         return rel_dir
 
-    T = int(np.load(ep_dir / "traj.npz")["state"].shape[0])
+    with np.load(ep_dir / "traj.npz", allow_pickle=False) as traj:
+        T = int(traj["state"].shape[0])
     out_dir.mkdir(parents=True, exist_ok=True)
     offsets = np.zeros((len(CAMERAS), T, 2), dtype=np.int64)
     cursor = 0
@@ -66,39 +68,85 @@ def _pack_one_episode(job: tuple[str, str, str, int, int]) -> str:
                 cursor += ln
 
     tmp_jpack.replace(jpack_path)
-    np.save(off_path, offsets)
+    tmp_off = out_dir / "offsets.tmp.npy"
+    with open(tmp_off, "wb") as of:
+        np.save(of, offsets)
+    tmp_off.replace(off_path)
     return rel_dir
 
 
-def main() -> int:
+def resolve_data_root_and_cache_dir(
+    data_root: Path, cache_dir: Path | None
+) -> tuple[Path, Path, Path]:
+    """Resolve dataset root (auto-selecting ``o6/`` when top-level ``index.json`` is absent)."""
+
+    resolved_root = data_root
+    idx_path = resolved_root / "index.json"
+    if not idx_path.is_file() and (resolved_root / "o6" / "index.json").is_file():
+        resolved_root = resolved_root / "o6"
+        idx_path = resolved_root / "index.json"
+        print(
+            f"[build_jpeg_cache] Auto-selected O6 cohort subdirectory: {resolved_root}",
+            flush=True,
+        )
+    if not idx_path.is_file():
+        raise SystemExit(f"index.json not found under {data_root}")
+    resolved_cache = cache_dir if cache_dir is not None else (resolved_root / ".jpeg_cache")
+    return resolved_root, idx_path, resolved_cache
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Build JPEG pack cache for ACT / SmolVLA training.")
     ap.add_argument("--data-root", type=Path, default=Path("./vtla_data"))
-    ap.add_argument("--cache-dir", type=Path, default=None, help="Output cache directory (default: <data-root>/.jpeg_cache)")
-    ap.add_argument("--image-size", type=int, default=384, help="Target square RGB size (0 = keep original frame size)")
+    ap.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=None,
+        help="Output cache directory (default: <resolved-data-root>/.jpeg_cache)",
+    )
+    ap.add_argument(
+        "--image-size",
+        type=int,
+        default=384,
+        help="Target square RGB size (0 = keep original frame size)",
+    )
     ap.add_argument("--quality", type=int, default=90, help="JPEG quality (1-95)")
     ap.add_argument("--workers", type=int, default=8)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
-    idx_path = args.data_root / "index.json"
-    if not idx_path.is_file():
-        raise SystemExit(f"index.json not found under {args.data_root}")
-
-    cache_dir = args.cache_dir if args.cache_dir is not None else (args.data_root / ".jpeg_cache")
+    data_root, idx_path, cache_dir = resolve_data_root_and_cache_dir(
+        args.data_root, args.cache_dir
+    )
     episodes = json.loads(idx_path.read_text(encoding="utf-8"))["episodes"]
     jobs = [
-        (str(args.data_root), str(cache_dir), ep["rel_dir"], args.image_size, args.quality)
+        (str(data_root), str(cache_dir), ep["rel_dir"], args.image_size, args.quality)
         for ep in episodes
     ]
+    if not jobs:
+        return 0
 
     t0 = time.perf_counter()
     done = 0
-    with ProcessPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        futs = [pool.submit(_pack_one_episode, jb) for jb in jobs]
-        for fut in as_completed(futs):
-            _ = fut.result()
+    if args.workers <= 1:
+        for jb in jobs:
+            _ = _pack_one_episode(jb)
             done += 1
             if done % 25 == 0 or done == len(jobs):
-                print(f"[build_jpeg_cache] {done}/{len(jobs)} episodes ({time.perf_counter() - t0:.1f}s)", flush=True)
+                print(
+                    f"[build_jpeg_cache] {done}/{len(jobs)} episodes ({time.perf_counter() - t0:.1f}s)",
+                    flush=True,
+                )
+    else:
+        with ProcessPoolExecutor(max_workers=args.workers) as pool:
+            futs = [pool.submit(_pack_one_episode, jb) for jb in jobs]
+            for fut in as_completed(futs):
+                _ = fut.result()
+                done += 1
+                if done % 25 == 0 or done == len(jobs):
+                    print(
+                        f"[build_jpeg_cache] {done}/{len(jobs)} episodes ({time.perf_counter() - t0:.1f}s)",
+                        flush=True,
+                    )
     return 0
 
 
