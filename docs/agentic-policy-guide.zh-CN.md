@@ -20,7 +20,7 @@ VTLA-Bench 评测沙箱对参赛容器内部架构完全黑盒，不限定算法
 2. **受控联网模式（`Online / API`，需显式开启，适合外部大模型 / 云端 Agent API）**：
    - 在 Dockerfile **显式声明 `LABEL org.evolabs.vtla.network="internet"`** 即可申请启用受控公网出网，容器无需打包大模型权重（支持 `org.evolabs.vtla.gpu-count="0"` 纯 CPU 极轻量适配器），允许访问公网 IPv4 HTTPS API，同时由 `net-lockdown` 严格封禁一切私网、K8s、云元数据与平台控制面地址。
    - 单步推理超时自动放宽至 **`120 s`**，成绩进入主榜并自动标注 **`Online / API`** 徽标。
-   - **完整教程与零 GPU 异步适配器模板**见 **[agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)** 与 [`starter/agent_api/`](../starter/agent_api/)。
+   - **完整教程与零 GPU 异步适配器模板**见 **[agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)** 与 [`starter/agent_api/`](../starter/agent_api/)；已在榜单上完整验证的 O6 **Robot-Use Agent（RUA）** 混合/纯技能参考实现见 [`baselines/rua/`](../baselines/rua/README.md)。
 
 ---
 

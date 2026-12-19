@@ -1,0 +1,75 @@
+# Build from repository root:
+#   # 1. Hybrid RUA (Online / API VLM planner + frozen ACT-Touch + local skills):
+#   docker build -f baselines/rua/Dockerfile.hybrid \
+#     --build-arg CHECKPOINT_FILE=checkpoints/act_touch_o6/best.pt \
+#     --build-arg RUA_MODE=hybrid_rua \
+#     --build-arg VTLA_NETWORK=internet \
+#     --build-arg MODEL_NAME=hybrid-rua-vlm \
+#     -t my-hybrid-rua:v1 .
+#
+#   # 2. Offline No-LLM Ablation (deterministic scheduler + frozen ACT-Touch + local skills):
+#   docker build -f baselines/rua/Dockerfile.hybrid \
+#     --build-arg CHECKPOINT_FILE=checkpoints/act_touch_o6/best.pt \
+#     --build-arg RUA_MODE=no_llm_ablation \
+#     --build-arg VTLA_NETWORK=offline \
+#     --build-arg RUA_MAX_LLM_CALLS=0 \
+#     --build-arg MODEL_NAME=hybrid-rua-no-llm \
+#     -t my-hybrid-rua-nollm:v1 .
+FROM registry.sim.luban.tech/public/vtla-policy-base:cu128
+
+ARG CHECKPOINT_FILE=checkpoints/act_touch_o6/best.pt
+ARG RUA_MODE=hybrid_rua
+ARG VTLA_NETWORK=internet
+ARG RUA_API_FORMAT=gemini_native
+ARG RUA_MODEL=gemini-4-neon
+ARG RUA_API_BASE=https://generativelanguage.googleapis.com/v1beta
+ARG RUA_MAX_LLM_CALLS=10
+ARG MODEL_NAME=hybrid-rua-vlm
+ARG MODEL_VERSION=o6-v2.0
+
+LABEL org.evolabs.vtla.protocol="1" \
+      org.evolabs.vtla.embodiment="ar508_o6_bimanual.v1" \
+      org.evolabs.vtla.gpu-count="1" \
+      org.evolabs.vtla.gpu-memory-gb="8" \
+      org.evolabs.vtla.network="${VTLA_NETWORK}" \
+      org.evolabs.vtla.license="Apache-2.0"
+
+USER root
+RUN mkdir -p /app/rua /opt/models
+COPY baselines/act/act_policy_server.py /app/act_policy_server.py
+COPY baselines/rua/kinematics.py \
+     baselines/rua/skills.py \
+     baselines/rua/gemini_brain.py \
+     baselines/rua/viz.py \
+     baselines/rua/server.py \
+     /app/rua/
+COPY ${CHECKPOINT_FILE} /opt/models/best.pt
+RUN chmod -R a+rX /app/act_policy_server.py /app/rua /opt/models/best.pt \
+ && chown -R 65532:65532 /app/rua
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/tmp \
+    TMPDIR=/tmp \
+    VTLA_PORT=8000 \
+    RUA_MODE=${RUA_MODE} \
+    RUA_ACT_BACKEND=local \
+    CHECKPOINT_PATH=/opt/models/best.pt \
+    ACT_ACTION_HORIZON=10 \
+    RUA_API_FORMAT=${RUA_API_FORMAT} \
+    RUA_MODEL=${RUA_MODEL} \
+    RUA_API_BASE=${RUA_API_BASE} \
+    RUA_API_KEY="" \
+    GEMINI_THINKING_LEVEL=LOW \
+    GEMINI_MEDIA_RESOLUTION=MEDIA_RESOLUTION_LOW \
+    RUA_MAX_LLM_CALLS=${RUA_MAX_LLM_CALLS} \
+    RUA_HTTP_TIMEOUT_S=45 \
+    RUA_SAVE_VIZ=0 \
+    RUA_TELEMETRY_DIR=/tmp/rua_telemetry \
+    MODEL_NAME=${MODEL_NAME} \
+    MODEL_VERSION=${MODEL_VERSION}
+
+WORKDIR /app/rua
+USER 65532:65532
+EXPOSE 8000
+ENTRYPOINT ["python3", "-u", "/app/rua/server.py"]

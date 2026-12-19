@@ -1,0 +1,6 @@
+numpy>=1.26
+scipy>=1.11
+pillow>=10.0
+aiohttp>=3.10
+websockets>=14,<18
+msgpack>=1.0.5,<2

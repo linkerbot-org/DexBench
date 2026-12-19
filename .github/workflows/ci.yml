@@ -18,7 +18,7 @@ jobs:
         run: |
           pip install -e ".[test,protocol]"
           pip install -e "./tools/vtla-policy-check"
-          pip install pillow av
+          pip install pillow av scipy aiohttp
       - name: Syntax check starter and baselines
         run: |
           python3 -m py_compile \
@@ -31,6 +31,16 @@ jobs:
             baselines/diffusion/diffusion_policy_server.py \
             baselines/smolvla/train_smolvla_touch.py \
             baselines/smolvla/smolvla_policy_server.py \
+            baselines/rua/kinematics.py \
+            baselines/rua/gemini_brain.py \
+            baselines/rua/skills.py \
+            baselines/rua/server.py \
+            baselines/rua/vision_3d.py \
+            baselines/rua/hand_controller.py \
+            baselines/rua/direct_skills.py \
+            baselines/rua/direct_brain.py \
+            baselines/rua/server_direct.py \
+            baselines/rua/viz.py \
             scripts/verify_dataset.py \
             scripts/generate_stages_json.py \
             scripts/build_jpeg_cache.py \

@@ -11,6 +11,8 @@ This directory contains the full training and Luban Arena inference server code 
 | **SmolVLA-Touch** | SmolVLM2-500M + Tactile Encoder + Flow Matching Action Expert | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `deep_expert` (33-site 16-layer Action-Expert adaLN FiLM), `expert`, `token`, or `concat` |
 | **SmolVLA-Vision** | SmolVLM2-500M + Flow Matching | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
 
+> **Looking for the Robot-Use Agent (RUA) reference controllers?** See **[baselines/rua/README.md](rua/README.md)** for the full source code and Dockerfiles of `hybrid-rua-no-llm` (`Offline`), `hybrid-rua-gemini4neon` (`Online / API`), and 0-GPU `pure-rua-direct-gemini4neon` (`Online / API`) on `ar508_o6_bimanual.v1`.
+
 ---
 
 ## 1. Download & Verify the Official Dataset (L20 46-DoF & O6 26-DoF Cohorts, 350 + 350 = 700 Episodes)

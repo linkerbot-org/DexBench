@@ -1,0 +1,63 @@
+# Build from repository root (0-GPU pure direct RUA container):
+#   docker build -f baselines/rua/Dockerfile.direct \
+#     --build-arg RUA_API_FORMAT=gemini_native \
+#     --build-arg RUA_MODEL=gemini-4-neon \
+#     --build-arg MODEL_NAME=pure-rua-direct \
+#     -t my-pure-rua-direct:v1 .
+#
+# Supply your API key at runtime (or via a scoped single-run gateway token):
+#   docker run --rm --read-only --tmpfs /tmp:size=1g --user 65532:65532 \
+#     -e RUA_API_KEY="<YOUR_SCOPED_TOKEN>" -p 8000:8000 my-pure-rua-direct:v1
+FROM python:3.12-slim
+
+ARG RUA_API_FORMAT=gemini_native
+ARG RUA_MODEL=gemini-4-neon
+ARG RUA_API_BASE=https://generativelanguage.googleapis.com/v1beta
+ARG MODEL_NAME=pure-rua-direct
+ARG MODEL_VERSION=o6-v3.1
+
+LABEL org.evolabs.vtla.protocol="1" \
+      org.evolabs.vtla.embodiment="ar508_o6_bimanual.v1" \
+      org.evolabs.vtla.gpu-count="0" \
+      org.evolabs.vtla.network="internet" \
+      org.evolabs.vtla.license="Apache-2.0"
+
+WORKDIR /app/rua
+COPY baselines/rua/requirements.txt /app/rua/requirements.txt
+RUN pip install --no-cache-dir -r /app/rua/requirements.txt
+
+COPY baselines/rua/kinematics.py \
+     baselines/rua/vision_3d.py \
+     baselines/rua/hand_controller.py \
+     baselines/rua/direct_skills.py \
+     baselines/rua/gemini_brain.py \
+     baselines/rua/direct_brain.py \
+     baselines/rua/viz.py \
+     baselines/rua/server_direct.py \
+     /app/rua/
+RUN chmod -R a+rX /app/rua && chown -R 65532:65532 /app/rua
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/tmp \
+    TMPDIR=/tmp \
+    VTLA_PORT=8000 \
+    RUA_API_FORMAT=${RUA_API_FORMAT} \
+    RUA_MODEL=${RUA_MODEL} \
+    RUA_API_BASE=${RUA_API_BASE} \
+    RUA_API_KEY="" \
+    GEMINI_THINKING_LEVEL=LOW \
+    GEMINI_MEDIA_RESOLUTION=MEDIA_RESOLUTION_MEDIUM \
+    RUA_MAX_LLM_CALLS=14 \
+    RUA_HTTP_TIMEOUT_S=45 \
+    RUA_IMAGE_HEIGHT=400 \
+    RUA_IMAGE_WIDTH=640 \
+    RUA_IMAGE_RESIZE=stretch \
+    RUA_SAVE_VIZ=0 \
+    RUA_TELEMETRY_DIR=/tmp/rua_telemetry \
+    MODEL_NAME=${MODEL_NAME} \
+    MODEL_VERSION=${MODEL_VERSION}
+
+USER 65532:65532
+EXPOSE 8000
+ENTRYPOINT ["python3", "-u", "/app/rua/server_direct.py"]

@@ -95,11 +95,12 @@
 │   ├── ar508_l20_bimanual.v1.json
 │   ├── ar508_o6_bimanual.v1.json
 │   └── verify_policy_protocol.py
-├── baselines/                 # 官方 3×2 基线模型（ACT、Diffusion Policy、SmolVLA）
+├── baselines/                 # 官方 3×2 BC/VLA 基线与 Robot-Use Agent (RUA) 参考实现
 │   ├── README.md
 │   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
 │   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
-│   └── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
+│   ├── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
+│   └── rua/                   # O6 混合 RUA（离线/联网）与零 GPU 纯直接 RUA 参考控制器
 ├── scripts/                   # 数据集校验、阶段切分、JPEG 预缓存与触觉扰动代理
 │   ├── verify_dataset.py
 │   ├── generate_stages_json.py
@@ -182,8 +183,9 @@ docker run --rm --gpus all --network host \
 - **单场景快速迭代 / 远程 Agent API / 录制 RGB**：支持 `--tasks s1,s6,s7 --episodes 2`、`--request-timeout-s 120`（用于远程 VLM/Agent API）以及 `--record-rgb`（在 `./vtla_eval_out/` 下保存三视角 RGB 图像与汇总报告 `summary.json`）。
 - **隐藏集防泄露保证**：本地评测固定使用公开开发种子（默认 `--seed-base 20261`，标记为 `local_dev_eval`）；官方隐藏打榜种子严格隔离在 https://bench.luban.tech 评测后端。
 
-### 5. 训练官方基线或提交 Agent API 打榜
+### 5. 训练官方基线、运行 RUA 参考控制器或提交 Agent API 打榜
 - 官方 `ACT`、`Diffusion Policy` 与 `SmolVLA`（`Touch` vs. `Vision` 3×2 基线矩阵）完整训练与推理打包命令见 [baselines/README.md](baselines/README.md)。
+- 榜单前排 O6 **Robot-Use Agent（RUA）** 完整参考实现（含离线 `hybrid-rua-no-llm`、联网 `hybrid-rua-gemini4neon` 与零 GPU `pure-rua-direct-gemini4neon`）见 [baselines/rua/README.md](baselines/rua/README.md)。
 - 外部 VLM / LLM / Agent API 联网打榜指南（需在 Dockerfile 显式声明 `LABEL org.evolabs.vtla.network="internet"`）见 [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md)。
 
 ### 6. 配对触觉遮蔽（`TRI`）与 7 通道扰动代理

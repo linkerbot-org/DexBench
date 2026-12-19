@@ -95,11 +95,12 @@ All 12 official BC/VLA baselines are trained strictly offline on the public 350-
 │   ├── ar508_l20_bimanual.v1.json
 │   ├── ar508_o6_bimanual.v1.json
 │   └── verify_policy_protocol.py
-├── baselines/                 # Official 3×2 baseline models (ACT, Diffusion Policy & SmolVLA)
+├── baselines/                 # Official 3×2 BC/VLA baselines & Robot-Use Agent (RUA) reference controllers
 │   ├── README.md
 │   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
 │   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
-│   └── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
+│   ├── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
+│   └── rua/                   # Hybrid RUA (Offline/Online) & 0-GPU Pure Direct RUA reference controllers
 ├── scripts/                   # Dataset verification, stage segmentation, JPEG cache & tactile proxy
 │   ├── verify_dataset.py
 │   ├── generate_stages_json.py
@@ -182,8 +183,8 @@ docker run --rm --gpus all --network host \
 - **Quick single-task iteration / Agent APIs / RGB videos**: pass `--tasks s1,s6,s7 --episodes 2`, `--request-timeout-s 120` (for remote VLM/Agent APIs), and `--record-rgb` to save 3-view RGB frames under `./vtla_eval_out/`.
 - **Anti-leakage guarantee**: local runs use public development seeds (`--seed-base 20261`, tagged `local_dev_eval`); official hidden leaderboard seeds remain strictly isolated on https://bench.luban.tech.
 
-### 5. Train & Submit an Official Baseline or Agent API Policy
-See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API` via explicit `LABEL org.evolabs.vtla.network="internet"`) to https://bench.luban.tech.
+### 5. Train & Submit an Official Baseline, RUA Controller, or Agent API Policy
+See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, [baselines/rua/README.md](baselines/rua/README.md) for the O6 **Robot-Use Agent (RUA)** reference implementations (`hybrid-rua-no-llm`, `hybrid-rua-gemini4neon`, and 0-GPU `pure-rua-direct-gemini4neon`), and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API` via explicit `LABEL org.evolabs.vtla.network="internet"`) to https://bench.luban.tech.
 
 ### 6. Paired Tactile Masking (`TRI`) & Perturbation Proxy
 Use `scripts/tactile_perturb_proxy.py` to interpose zero-masking (`--mode masked`), 7-channel `L1`/`L2` tactile degradations (`noise`, `gain`, `bias`, `failure`, `delay`, `dropout`, `deadband`), or OOD shifts transparently on any `evolabs.vtla.policy.v1` WebSocket policy server:
