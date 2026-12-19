@@ -43,7 +43,10 @@ from features import (
 from ppo_model import ResidualActorCritic
 
 # Canonical ar508_o6_bimanual.v1 contract order (26 DoF) resolved relative to this repository.
-CONTRACT_JSON_DEFAULT = Path(__file__).resolve().parents[2] / "starter" / "ar508_o6_bimanual.v1.json"
+_PARENTS = Path(__file__).resolve().parents
+CONTRACT_JSON_DEFAULT = (
+    _PARENTS[2] / "starter" / "ar508_o6_bimanual.v1.json" if len(_PARENTS) > 2 else Path("ar508_o6_bimanual.v1.json")
+)
 RIGHT_ENV_ORDER_NAMES = (
     "arm_right_AR5_5_08R_W4C4A6_joint_1",
     "arm_right_AR5_5_08R_W4C4A6_joint_2",
