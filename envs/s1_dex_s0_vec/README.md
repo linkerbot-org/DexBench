@@ -72,6 +72,14 @@ docker run --rm --gpus all --network host -v "$PWD/dex_s0_out:/out" \
 
 ---
 
-## 4. Roadmap
+## 4. Reference Native `200 Hz` Results & Tuning Note
+- Using `ema_beta_hand=0.060` (`τ ≈ 82 ms`, physics-equivalent to `28.57 Hz` `Arm E2`) with continuous trajectory interpolation (`95b862f`) and `phase_scale` dense reward scaling (`cd46e09`):
+  - **Untouched `30201–30220` (`N=20`)**: `Run B best-466` reaches **`12/20 (60.0%)`**, `mean_J = 63.70`, `viol = 7/20`, `lat p50 = 1.28 ms` (vs `Arm E2 @ 28.57 Hz`: `8/20`, `48.62`, `viol = 10/20`).
+  - **EMA bandwidth ablation (`30201–30220`)**: Overly fast `ema_beta_hand=0.15` (`τ ≈ 31 ms`, `Run A2`) collapses closed-loop eval to **`4/20 (20.0%)`**, `mean_J = 28.72`, `penetration_limit = 14/20` (`p = 0.0386` McNemar vs `Run B`) despite low training-noise force violations. Keep `ema_beta_hand=0.060` as the default baseline at `200 Hz`.
+  - **40-seed combined (`30101–30120` + `30201–30220`, local `v1.3.2`)**: `Run B` **`23/40 (57.5%)`** (`J=62.03`, `right_force_limit=3/40`, median peak force `45.5 N`) vs `Arm E2` `20/40 (50.0%)` (`J=56.13`, `right_force_limit=9/40`, median peak force `77.6 N`; McNemar `p=0.6636`). See [docs/dex-system0-track.zh-CN.md](../../docs/dex-system0-track.zh-CN.md).
+
+---
+
+## 5. Roadmap
 - `S1` public Train VecEnv is open now (MJWarp 2000 Hz physics, `28.57 / 100 / 200 Hz` control).
 - `S2–S5` (MJWarp) and `S6–S7` (Newton VBD) public Train VecEnv wrappers follow the same train-vs-hidden seed firewall pattern.
