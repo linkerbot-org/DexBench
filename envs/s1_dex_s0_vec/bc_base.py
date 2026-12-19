@@ -75,8 +75,22 @@ class BCBasePolicy(nn.Module):
         step_idx: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Single-step batched inference: (N, 57), (N, 13), (1, N, H), (N,) -> (u_base (N, 13), next_h)."""
-        t_idx = torch.clamp(step_idx.long(), 0, self.nom_len - 1)
-        nom = self.u_nom[t_idx]  # (N, 13)
+        return self.step_interp(obs, q_r, hidden, step_idx.float())
+
+    @torch.no_grad()
+    def step_interp(
+        self,
+        obs: torch.Tensor,
+        q_r: torch.Tensor,
+        hidden: torch.Tensor,
+        phase_f: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Continuous-phase batched inference linearly interpolating u_nom (eliminates staircase spikes at 100/200 Hz)."""
+        pf = torch.clamp(phase_f.float(), 0.0, float(self.nom_len - 1))
+        t0 = pf.long()
+        t1 = torch.clamp(t0 + 1, max=self.nom_len - 1)
+        frac = (pf - t0.float()).unsqueeze(-1)
+        nom = (1.0 - frac) * self.u_nom[t0] + frac * self.u_nom[t1]  # (N, 13)
         x = (obs - self.obs_mean) / (self.obs_std + 1e-5)
         h_in = self.in_proj(x).unsqueeze(1)
         out, next_h = self.gru(h_in, hidden)

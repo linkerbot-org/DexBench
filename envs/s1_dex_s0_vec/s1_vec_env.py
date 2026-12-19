@@ -1142,17 +1142,23 @@ class S1VecResidualEnv:
         else:
             tac20 = self._read_tactile_20(add_noise=add_noise)
 
-        phase_idx = torch.round(self.step_idx.float() * self.phase_scale).long()
-        bc_obs = build_bc_obs_torch(q_r, dq_r, tac20, self.prev_tac20, phase_idx)
-        u_base_r, next_bc_h = self.bc_model.step(bc_obs, q_r, self.bc_h, phase_idx)
+        phase_f = self.step_idx.float() * self.phase_scale
+        bc_obs = build_bc_obs_torch(q_r, dq_r, tac20, self.prev_tac20, phase_f)
+        u_base_r, next_bc_h = self.bc_model.step_interp(bc_obs, q_r, self.bc_h, phase_f)
         if self.vision_align and self.vis_dq_grid is not None and self.vis_w_can is not None and self.vis_w_pad is not None:
-            from vis_prior import lookup_gpu_arm_delta
+            from vis_prior import lookup_gpu_arm_delta_interp
 
-            t_c = torch.clamp(phase_idx, 0, self.vis_w_can.shape[0] - 1)
-            dx_t = self.vis_w_can[t_c] * self.vis_dx_can + self.vis_w_pad[t_c] * self.vis_dx_pad
-            dy_t = self.vis_w_can[t_c] * self.vis_dy_can + self.vis_w_pad[t_c] * self.vis_dy_pad
-            dq_vis = lookup_gpu_arm_delta(
-                self.vis_dq_grid, self.vis_coords_min, self.vis_coords_step, dx_t, dy_t, phase_idx
+            t_max = self.vis_w_can.shape[0] - 1
+            pf_c = torch.clamp(phase_f, 0.0, float(t_max))
+            t0 = pf_c.long()
+            t1 = torch.clamp(t0 + 1, max=t_max)
+            wt = pf_c - t0.float()
+            wc = (1.0 - wt) * self.vis_w_can[t0] + wt * self.vis_w_can[t1]
+            wp_ = (1.0 - wt) * self.vis_w_pad[t0] + wt * self.vis_w_pad[t1]
+            dx_t = wc * self.vis_dx_can + wp_ * self.vis_dx_pad
+            dy_t = wc * self.vis_dy_can + wp_ * self.vis_dy_pad
+            dq_vis = lookup_gpu_arm_delta_interp(
+                self.vis_dq_grid, self.vis_coords_min, self.vis_coords_step, dx_t, dy_t, phase_f
             )
             u_base_r = u_base_r.clone()
             u_base_r[:, :7] = torch.clamp(u_base_r[:, :7] + dq_vis, self.q_lo_r[:, :7], self.q_hi_r[:, :7])
@@ -1160,7 +1166,7 @@ class S1VecResidualEnv:
         self.bc_h = next_bc_h
 
         a_single = build_actor_obs_single_torch(
-            q_r, dq_r, self.u_prev_r, u_base_r, self.prev_res_r, tac20, self.prev_tac20, phase_idx
+            q_r, dq_r, self.u_prev_r, u_base_r, self.prev_res_r, tac20, self.prev_tac20, phase_f
         )
         if self.hist_len > 1:
             self.actor_hist = torch.roll(self.actor_hist, shifts=-1, dims=1)

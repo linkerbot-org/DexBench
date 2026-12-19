@@ -283,3 +283,22 @@ def lookup_gpu_arm_delta(
     d01 = dq_grid[ix0, iy1, t_c]
     d11 = dq_grid[ix1, iy1, t_c]
     return (1.0 - tx) * (1.0 - ty) * d00 + tx * (1.0 - ty) * d10 + (1.0 - tx) * ty * d01 + tx * ty * d11
+
+
+def lookup_gpu_arm_delta_interp(
+    dq_grid: torch.Tensor,
+    coords_min: float,
+    coords_step: float,
+    dx: torch.Tensor,
+    dy: torch.Tensor,
+    phase_f: torch.Tensor,
+) -> torch.Tensor:
+    """Trilinearly interpolate (dx, dy, phase_f) in the precomputed IK arm-delta table (smooth at 100/200 Hz)."""
+    T = dq_grid.shape[2]
+    pf = torch.clamp(phase_f.float(), 0.0, float(T - 1))
+    t0 = pf.long()
+    t1 = torch.clamp(t0 + 1, max=T - 1)
+    wt = (pf - t0.float()).unsqueeze(-1)
+    d0 = lookup_gpu_arm_delta(dq_grid, coords_min, coords_step, dx, dy, t0)
+    d1 = lookup_gpu_arm_delta(dq_grid, coords_min, coords_step, dx, dy, t1)
+    return (1.0 - wt) * d0 + wt * d1

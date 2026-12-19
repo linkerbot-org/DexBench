@@ -248,11 +248,11 @@ class S1DexS0Server:
                 u_prev_r = self._u_prev_r
                 self._u_start_r = self._u_target_r.copy() if self._u_target_r is not None else q_r_np.copy()
 
-            step_t = torch.tensor([int(round(self._gru_step * self.phase_scale))], device=self.device, dtype=torch.long)
-            bc_obs = build_bc_obs_torch(q_r, dq_r, tac20, self._prev_tac20, step_t)
-            u_base_r, self._bc_h = self.bc_model.step(bc_obs, q_r, self._bc_h, step_t)
+            step_f = torch.tensor([self._gru_step * self.phase_scale], device=self.device, dtype=torch.float32)
+            bc_obs = build_bc_obs_torch(q_r, dq_r, tac20, self._prev_tac20, step_f)
+            u_base_r, self._bc_h = self.bc_model.step_interp(bc_obs, q_r, self._bc_h, step_f)
             a_single = build_actor_obs_single_torch(
-                q_r, dq_r, u_prev_r, u_base_r, self._prev_res_r, tac20, self._prev_tac20, step_t
+                q_r, dq_r, u_prev_r, u_base_r, self._prev_res_r, tac20, self._prev_tac20, step_f
             )
             if self.hist_len > 1:
                 if self._gru_step == 0:
