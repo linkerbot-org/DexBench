@@ -2,7 +2,7 @@
 
 本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
 
-> **状态说明**：当前活跃统一主赛道套件为 `l20-bimanual-v1.1-hidden@2026-12`，原生覆盖 **L20 双手**（主合同 `ar508_l20_bimanual.v1`，46 DoF）与 **O6 双手**（紧凑合同 `ar508_o6_bimanual.v1`，26 DoF）两类双手本体合同（`vtla-policy-check` 同样兼容历史单手合同）。赛道是否开放接收公开提交以 [Luban Arena](https://bench.luban.tech) 实时状态为准；若暂不打榜、仅需本地闭环仿真评测，可直接使用下述 GHCR 公开镜像 `ghcr.io/luban-arena/vtla-sim:v1.3.2`。完整规则见 [spec.zh-CN.md](spec.zh-CN.md)；若接入外部 VLM / LLM / Agent HTTP API 打榜，请同时阅读 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)。
+> **状态说明**：当前活跃统一主赛道套件为 `l20-bimanual-v1.1-hidden@2026-12`，原生覆盖 **L20 双手**（主合同 `ar508_l20_bimanual.v1`，46 DoF）与 **O6 双手**（紧凑合同 `ar508_o6_bimanual.v1`，26 DoF）两类双手本体合同（`vtla-policy-check` 同样兼容历史单手合同）。赛道是否开放接收公开提交以 [Luban Arena](https://bench.luban.tech) 实时状态为准；若暂不打榜、仅需本地闭环仿真评测，可直接使用下述 GHCR 公开镜像 `ghcr.io/luban-arena/vtla-sim:v1.4.0`。完整规则见 [spec.zh-CN.md](spec.zh-CN.md)；若接入外部 VLM / LLM / Agent HTTP API 打榜，请同时阅读 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)。
 
 ## 1. 准备本地自检环境
 
@@ -105,17 +105,17 @@ checker 依次校验镜像架构（`linux/amd64`）、解压体积上限（30 GB
 
 ## 5. 本地闭环仿真评测（无需登录与打榜提交）
 
-如果希望在自己的 GPU 上直接运行完整的 **S1–S7 物理与触觉闭环仿真评测**（支持 **L20 46-DoF** 与 **O6 26-DoF**，内置 `seven-scene-0.3.2` 官方判分器），无需登录站点或推送 Harbor 镜像，直接拉取 GHCR 公开仿真镜像 `ghcr.io/luban-arena/vtla-sim:v1.3.2`（`:latest`）：
+如果希望在自己的 GPU 上直接运行完整的 **S1–S7 物理与触觉闭环仿真评测**（支持 **L20 46-DoF** 与 **O6 26-DoF**，内置 `seven-scene-0.3.2` 官方判分器），无需登录站点或推送 Harbor 镜像，直接拉取 GHCR 公开仿真镜像 `ghcr.io/luban-arena/vtla-sim:v1.4.0`（`:latest`）：
 
 ```bash
 # 1. 拉取公开仿真评测镜像（免登录）
-docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2
+docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0
 
 # 2. 本地启动任意实现 evolabs.vtla.policy.v1 协议的策略服务（监听 ws://127.0.0.1:8000），
 #    随后使用公开开发种子（20261..20265）执行全量 7 场景闭环评测：
 docker run --rm --gpus all --network host \
   -v "$PWD/vtla_eval_out:/out" \
-  ghcr.io/luban-arena/vtla-sim:v1.3.2 \
+  ghcr.io/luban-arena/vtla-sim:v1.4.0 \
   -m vtla_s1_s7_eval.local_eval \
   --policy-url ws://127.0.0.1:8000 \
   --embodiment ar508_l20_bimanual.v1 \

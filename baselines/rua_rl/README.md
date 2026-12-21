@@ -81,7 +81,7 @@ docker run --rm -d --name rua-rl-local --gpus all --network none --read-only --t
 
 docker run --rm --gpus all --network host \
   -v "$PWD/vtla_eval_out:/out" \
-  ghcr.io/luban-arena/vtla-sim:v1.3.2 \
+  ghcr.io/luban-arena/vtla-sim:v1.4.0 \
   -m vtla_s1_s7_eval.local_eval \
   --policy-url ws://127.0.0.1:8000 \
   --embodiment ar508_o6_bimanual.v1 \

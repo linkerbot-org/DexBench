@@ -323,7 +323,7 @@ vtla-policy-check my-agentic-vtla:v1 \
 - **训练数据集（Hugging Face）**：[https://huggingface.co/datasets/luban-arena/vtla-bench-dataset](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
 - **训练数据集（ModelScope 镜像）**：[https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 - **公开仿真与 VBD 触觉资产（Hugging Face）**：[https://huggingface.co/datasets/luban-arena/vtla-bench-assets](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
-- **本地闭环评测镜像（GHCR，免登录）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2`（运行 `-m vtla_s1_s7_eval.local_eval --policy-url ws://127.0.0.1:8000 --embodiment ar508_l20_bimanual.v1 --tasks all --episodes 5 --out /out`，支持公开开发种子本地调优）
+- **本地闭环评测镜像（GHCR，免登录）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0`（运行 `-m vtla_s1_s7_eval.local_eval --policy-url ws://127.0.0.1:8000 --embodiment ar508_l20_bimanual.v1 --tasks all --episodes 5 --out /out`，支持公开开发种子本地调优）
 
 ```bash
 # 方式 A：通过 Hugging Face 下载数据集与公开仿真资产

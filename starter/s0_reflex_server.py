@@ -8,7 +8,7 @@ Speaks the existing backward-compatible ``evolabs.vtla.policy.v1`` contract with
 
 Run with the public simulator image's high-frequency Dex System 0 track:
   docker run --rm --gpus all --network host -v "$PWD/dex_s0_out:/out" \\
-    ghcr.io/luban-arena/vtla-sim:v1.3.2 -m vtla_s1_s7_eval.local_eval \\
+    ghcr.io/luban-arena/vtla-sim:v1.4.0 -m vtla_s1_s7_eval.local_eval \\
     --policy-url ws://127.0.0.1:8000 \\
     --embodiment ar508_o6_bimanual.v1 \\
     --track s0 --control-hz 200 --tasks s1 --episodes 1 --out /out

@@ -2,7 +2,7 @@
 """200 Hz camera-free Dex System 0 WebSocket policy server wrapping frozen S1 Residual PPO.
 
 Speaks ``evolabs.vtla.policy.v1`` with ``cameras=[]`` and ``action_horizon=1`` against
-``ghcr.io/luban-arena/vtla-sim:v1.3.2 -m vtla_s1_s7_eval.local_eval --track s0 --control-hz 200``.
+``ghcr.io/luban-arena/vtla-sim:v1.4.0 -m vtla_s1_s7_eval.local_eval --track s0 --control-hz 200``.
 
 Architecture:
   - Runs at true 200 Hz (5 ms/tick) over WebSocket with zero RTX camera rendering.

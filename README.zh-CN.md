@@ -1,11 +1,11 @@
 # LinkerBot DexBench（原 VTLA-Bench · Luban Arena）
 
-> **定位升级（`v1.1`）**：原 *VTLA-Bench* 正式更名为 **LinkerBot DexBench**，统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.3.2` 镜像与全部历史榜单数据。
+> **定位升级（`v1.1`）**：原 *VTLA-Bench* 正式更名为 **LinkerBot DexBench**，统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.4.0` 镜像与全部历史榜单数据。
 > **边界说明**：本基准专攻 **桌面双臂/单臂 + 多指灵巧手（LinkerHand L20 / O6）接触与操作**，不包含移动底盘或双足全身平衡。新增 **100 / 200 Hz 去视觉高频赛道（`--track s0 --control-hz 200`）** 见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)。
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
-[![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.3.2-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
+[![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.4.0-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
 [![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
 [![HF Assets](https://img.shields.io/badge/%F0%9F%A4%97%20Assets-vtla--bench--assets-d97706)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
 [![ModelScope](https://img.shields.io/badge/ModelScope-vtla--bench--dataset-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
@@ -23,7 +23,7 @@
 **LinkerBot DexBench（原 VTLA-Bench · Luban Arena / 鲁班擂台）** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
 
 - **在线盲测竞技场与实时榜单**：https://bench.luban.tech
-- **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2`（`:v1.3`、`:latest`）
+- **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0`（`:latest`）
 - **公开并行 RL 训练环境（`S1`，64-Env GPU MJWarp，支持 `28.57 / 100 / 200 Hz`，隐藏评测分布严格隔离）**：[envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)
 - **官方训练数据集（L20 46-DoF 与 O6 26-DoF，350 + 350 条演示，S1–S7）**：[Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope（国内镜像）](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 - **公开仿真与 VBD 触觉资产（OpenUSD 机器人/道具 + 10 指 VBD 弹性体网格）**：[Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena 插件 (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
@@ -182,17 +182,17 @@ vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --
 
 ### 4. 本地闭环仿真评测（公开开发种子 — 无需注册账号或上传打榜）
 
-如果只想在自己的 GPU 上本地评测模型或研究原型、**暂不注册账号或提交到官方榜单**，可以直接免登录拉取我们公开在 GHCR 的 S1–S7 仿真评测镜像（`ghcr.io/luban-arena/vtla-sim:v1.3.2` / `:v1.3` / `:latest`），内置完整 MJWarp + Newton 1.5.1 VBD 物理引擎、`seven-scene-0.3.2` 官方裁判以及 `vtla_s1_s7_eval.local_eval` 评测入口，同时支持 **L20（`46-DoF`）**、**O6（`26-DoF`）** 与 **Dex System 0 `100 / 200 Hz`** 高频赛道：
+如果只想在自己的 GPU 上本地评测模型或研究原型、**暂不注册账号或提交到官方榜单**，可以直接免登录拉取我们公开在 GHCR 的 S1–S7 仿真评测镜像（`ghcr.io/luban-arena/vtla-sim:v1.4.0` / `:latest`），内置完整 MJWarp + Newton 1.5.1 VBD 物理引擎、`seven-scene-0.3.2` 官方裁判以及 `vtla_s1_s7_eval.local_eval` 评测入口，同时支持 **L20（`46-DoF`）**、**O6（`26-DoF`）** 与 **Dex System 0 `100 / 200 Hz`** 高频赛道：
 
 ```bash
 # 1. 免登录拉取公开 S1–S7 仿真评测镜像
-docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2
+docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0
 
 # 2. 在本地启动你的 evolabs.vtla.policy.v1 WebSocket 策略服务（监听 ws://127.0.0.1:8000），
 #    随后使用公开开发种子（20261..20265）运行全量 S1–S7 闭环仿真评测：
 docker run --rm --gpus all --network host \
   -v "$PWD/vtla_eval_out:/out" \
-  ghcr.io/luban-arena/vtla-sim:v1.3.2 \
+  ghcr.io/luban-arena/vtla-sim:v1.4.0 \
   -m vtla_s1_s7_eval.local_eval \
   --policy-url ws://127.0.0.1:8000 \
   --embodiment ar508_l20_bimanual.v1 \

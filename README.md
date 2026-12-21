@@ -1,11 +1,11 @@
 # LinkerBot DexBench (formerly VTLA-Bench · Luban Arena)
 
-> **Positioning Upgrade (`v1.1`)**: Formerly branded *VTLA-Bench*, **LinkerBot DexBench** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.3.2`, and all historical leaderboard scores.
+> **Positioning Upgrade (`v1.1`)**: Formerly branded *VTLA-Bench*, **LinkerBot DexBench** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.4.0`, and all historical leaderboard scores.
 > **Scope Note**: Tabletop bimanual/single-arm dexterous contact layer (**LinkerHand L20 / O6**), not bipedal whole-body locomotion. See [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md) for the **100 / 200 Hz camera-free Dex System 0 track** (`--track s0 --control-hz 200`).
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
-[![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.3.2-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
+[![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.4.0-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
 [![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
 [![HF Assets](https://img.shields.io/badge/%F0%9F%A4%97%20Assets-vtla--bench--assets-d97706)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
 [![ModelScope](https://img.shields.io/badge/ModelScope-vtla--bench--dataset-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
@@ -23,7 +23,7 @@
 **LinkerBot DexBench** (formerly *VTLA-Bench · Luban Arena*) is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
-- **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2` (`:v1.3`, `:latest`)
+- **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0` (`:latest`)
 - **Public RL Train VecEnv (`S1`, 64-Env GPU MJWarp, `28.57 / 100 / 200 Hz`, Hidden Eval Isolated)**: [envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)
 - **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: [Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
 - **Public Simulation & VBD Tactile Assets (OpenUSD Robots/Parts + 10-Finger VBD Elastomer Mesh)**: [Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena Plugin (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
@@ -182,17 +182,17 @@ vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --
 
 ### 4. Local Closed-Loop Evaluation (Public Dev Seeds — No Account or Submission Required)
 
-Want to evaluate your policy or research prototype locally on your own GPU **without registering or submitting to the official leaderboard**? Pull our public GHCR simulator image (`ghcr.io/luban-arena/vtla-sim:v1.3.2` / `:v1.3` / `:latest`), which ships the full MJWarp + Newton 1.5.1 VBD physics stack, `seven-scene-0.3.2` judge, and `vtla_s1_s7_eval.local_eval` runner for both **L20 (`46-DoF`)** and **O6 (`26-DoF`)** (plus `--track s0 --control-hz 100|200` for Dex System 0):
+Want to evaluate your policy or research prototype locally on your own GPU **without registering or submitting to the official leaderboard**? Pull our public GHCR simulator image (`ghcr.io/luban-arena/vtla-sim:v1.4.0` / `:latest`), which ships the full MJWarp + Newton 1.5.1 VBD physics stack, `seven-scene-0.3.2` judge, and `vtla_s1_s7_eval.local_eval` runner for both **L20 (`46-DoF`)** and **O6 (`26-DoF`)** (plus `--track s0 --control-hz 100|200` for Dex System 0):
 
 ```bash
 # 1. Pull the public S1–S7 simulator image (no authentication required)
-docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2
+docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0
 
 # 2. Start your evolabs.vtla.policy.v1 WebSocket server on ws://127.0.0.1:8000,
 #    then run full S1–S7 closed-loop evaluation on public dev seeds (20261..20265):
 docker run --rm --gpus all --network host \
   -v "$PWD/vtla_eval_out:/out" \
-  ghcr.io/luban-arena/vtla-sim:v1.3.2 \
+  ghcr.io/luban-arena/vtla-sim:v1.4.0 \
   -m vtla_s1_s7_eval.local_eval \
   --policy-url ws://127.0.0.1:8000 \
   --embodiment ar508_l20_bimanual.v1 \
