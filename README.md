@@ -20,7 +20,7 @@
   <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench Seven-Scene Manipulation Suite (S1–S7)" width="100%">
 </p>
 
-**VTLA-Bench** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
+**LinkerBot DexBench** (formerly *VTLA-Bench · Luban Arena*) is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
 - **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2` (`:v1.3`, `:latest`)
@@ -56,7 +56,7 @@ Each episode is scored on `[0, 100]`:
 
 ## Official Baselines & Live Standings (`bench.luban.tech`)
 
-All 12 official BC/VLA baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with matched architectures and regularization for Vision vs. Vision+Touch ablations, running in air-gapped **`Offline`** mode (the default unless `LABEL org.evolabs.vtla.network="internet"` is explicitly declared). Three additional O6 **Robot-Use Agent (RUA)** submissions (`Offline` rule-scheduled hybrid and `Online / API` VLM-guided controllers) are evaluated on the same hidden suite (`seven-scene-0.3.2`, `judge_hash = 2fa1eb0eba036454`). Live standings are tracked at https://bench.luban.tech.
+All 12 official BC/VLA baselines are trained strictly offline on the public 350-episode dataset (50 demos/task) with matched architectures and regularization for Vision vs. Vision+Touch ablations, running in air-gapped **`Offline`** mode (the default unless `LABEL org.evolabs.vtla.network="internet"` is explicitly declared). Five additional O6 **Robot-Use Agent (`RUA` & `RUA + RL`)** submissions (`Offline` rule-scheduled / Residual-PPO hybrids and `Online / API` VLM-guided controllers) are evaluated on the same hidden suite (`seven-scene-0.3.2`, `judge_hash = 2fa1eb0eba036454`). Live standings (17 entries) are tracked at https://bench.luban.tech.
 
 ### Active Unified Multi-Hand Suite: `l20-bimanual-v1.1-hidden@2026-12` (`L20 · 46-DoF` & `O6 · 26-DoF`)
 
@@ -65,21 +65,23 @@ All 12 official BC/VLA baselines are trained strictly offline on the public 350-
 | Model | Arch Layer | Embodiment | Mode | Modalities / Type | Overall `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
 |---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | *Scripted Oracle Ref* | *Oracle* | *L20 / O6* | *Ref* | *Privileged Simulation* | *95.0* | — | — | — | — | — | — | *95.00* |
-| **hybrid-rua-no-llm** | `S1+S0` | O6 (`26-DoF`) | `Offline` | Hybrid RUA (Rules + ACT-Touch + Skills) | **15.575** | 3.00 | **1.80** | 1.35 | 1.57 | 1.50 | **2.25** | **97.55** *(5/5)* |
-| **hybrid-rua-gemini4neon** | `S2+S0` | O6 (`26-DoF`) | `Online / API` | Hybrid RUA (VLM + ACT-Touch + Skills) | **14.301** | 0.00 | 0.00 | 0.45 | 0.00 | 0.00 | **2.25** | **97.40** *(5/5)* |
-| **pure-rua-direct-gemini4neon** | `S2` | O6 (`26-DoF`) | `Online / API` | Pure RUA (0-GPU VLM + Skills) | **9.314** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.12 | **64.07** *(3/5)* |
-| **ACT-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **5.578** | **3.15** | 1.50 | **1.80** | 1.35 | **1.88** | **2.25** | 27.12 *(1/5)* |
-| **ACT-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.664** | 2.55 | 0.90 | **0.90** | **2.25** | **11.85** | **2.25** | 4.95 |
-| **ACT-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.279** | 2.77 | **1.80** | 0.90 | 1.12 | 1.35 | **2.25** | 12.75 |
-| **ACT-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **2.046** | **3.30** | **1.80** | **0.90** | 0.90 | 1.20 | 1.57 | 4.65 |
-| **DiffPol-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **2.046** | 0.60 | **1.80** | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
-| **SmolVLA-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
-| **SmolVLA-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **1.521** | 0.75 | **1.80** | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
-| **SmolVLA-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | **5.40** |
-| **DiffPol-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
-| **SmolVLA-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
-| **DiffPol-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
-| **DiffPol-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
+| **rua-rl-online-gemini4neon** | `S2+S1+S0 · RL` | O6 (`26-DoF`) | `Online / API` | RUA+RL (VLM + Step-0 RGB/ACT + Tactile PPO & Skills) | **22.042** | 2.25 | **3.00** | 1.57 | **2.70** | 0.45 | 46.75 *(2/5)* | **97.57** *(5/5)* |
+| **rua-rl-offline** | `S1+S0 · RL` | O6 (`26-DoF`) | `Offline` | RUA+RL (Step-0 RGB/ACT + Tactile PPO & Skills) | **20.736** | **3.38** | **3.00** | **7.65** | 2.48 | 0.90 | **46.82** *(2/5)* | 80.93 *(4/5)* |
+| **hybrid-rua-no-llm** | `S1+S0` | O6 (`26-DoF`) | `Offline` | Hybrid RUA (Rules + ACT-Touch + Skills) | **15.575** | 3.00 | 1.80 | 1.35 | 1.57 | 1.50 | 2.25 | 97.55 *(5/5)* |
+| **hybrid-rua-gemini4neon** | `S2+S1+S0` | O6 (`26-DoF`) | `Online / API` | Hybrid RUA (VLM + ACT-Touch + Skills) | **14.301** | 0.00 | 0.00 | 0.45 | 0.00 | 0.00 | 2.25 | 97.40 *(5/5)* |
+| **pure-rua-direct-gemini4neon** | `S2 · Agent` | O6 (`26-DoF`) | `Online / API` | Pure RUA (0-GPU VLM + Skills) | **9.314** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.12 | 64.07 *(3/5)* |
+| **ACT-Vision** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **5.578** | 3.15 | 1.50 | 1.80 | 1.35 | 1.88 | 2.25 | 27.12 *(1/5)* |
+| **ACT-Touch** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.664** | 2.55 | 0.90 | 0.90 | 2.25 | **11.85** | 2.25 | 4.95 |
+| **ACT-Touch** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **3.279** | 2.77 | 1.80 | 0.90 | 1.12 | 1.35 | 2.25 | 12.75 |
+| **ACT-Vision** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **2.046** | 3.30 | 1.80 | 0.90 | 0.90 | 1.20 | 1.57 | 4.65 |
+| **DiffPol-Vision** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **2.046** | 0.60 | 1.80 | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
+| **SmolVLA-Touch** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
+| **SmolVLA-Vision** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | Vision + Proprio | **1.521** | 0.75 | 1.80 | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
+| **SmolVLA-Vision** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | 5.40 |
+| **DiffPol-Touch** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | Vision + Proprio + Tactile | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
+| **SmolVLA-Touch** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
+| **DiffPol-Vision** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | Vision + Proprio | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
+| **DiffPol-Touch** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | Vision + Proprio + Tactile | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
 
 ### Dex System 0 Reference Ablation (`S1` · 140 Untouched Held-Out Episodes `30101–30120`)
 *(Separate controlled reference study — not mixed into the 35-episode `G=verified` arena table above)*
@@ -92,7 +94,7 @@ On `s1_grasp_slip_recovery` (AR5-08 + O6, unmodified `seven-scene-0.3.2`, zero p
 - **Native `200 Hz` `--track s0` (`40` paired seeds `30101–30120` + `30201–30220`, `v1.3.2`)**: Keeping a physics-equivalent hand EMA (`Run B`, `ema_hand=0.060`, `τ≈82 ms`) yields **`23/40 (57.5%)`**, `mean_J = 62.03`, `viol = 14/40`, `right_force_limit = 3/40` (vs `Arm E2 @ 28.57 Hz`: `20/40 (50.0%)`, `mean_J = 56.13`, `viol = 18/40`, `right_force_limit = 9/40`; median peak force `77.6→45.5 N`, `lat p50 = 1.30 ms`; `+7.5 pp`, McNemar `p=0.6636` not yet significant at `N=40`). On untouched `30201–30220` (`N=20`), `Run B` (`12/20`, `60%`) significantly outperforms an aggressive hand filter `Run A2` (`ema_hand=0.15`, `τ≈31 ms`, `4/20`, `20%`, McNemar `p=0.0386`, `ΔJ=+34.98`, perm `p=0.0274`). Full tables & trade-offs: [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md).
 
 > **Key Takeaways & Arena Telemetry**:
-> - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`, `seven-scene-0.3.2`), three O6 **RUA / skill-composed controllers** pass **13/15 blind `S7` episodes** (`hybrid-rua-no-llm`: `5/5`, `97.55`; `hybrid-rua-gemini4neon`: `5/5`, `97.40`; `pure-rua-direct-gemini4neon`: `3/5`, `64.07`), yet still score `0/90` completions across `S1–S6`, showing strong headroom on contact-rich rigid/bimanual/deformable tasks.
+> - On the unified `v1.1` suite (`l20-bimanual-v1.1-hidden@2026-12`, `seven-scene-0.3.2`), the new modular **`RUA + RL` controllers** (`baselines/rua_rl/`) achieve the **first-ever blind completions on deformable bimanual cup-nesting (`S6`: `2/5` each, `46.75` / `46.82`)**, pushing **`rua-rl-online-gemini4neon`** (`S2+S1+S0 · RL`, `4.8 ms` avg latency) to **`J = 22.042` (`7/35` passed: `S6 2/5`, `S7 5/5`)** and air-gapped **`rua-rl-offline`** (`S1+S0 · RL`, `4.8 ms`) to **`J = 20.736` (`6/35` passed: `S6 2/5`, `S7 4/5`)**. Across all 5 RUA / RUA+RL controllers, `S7` reaches **22/25 completions**, while `S1–S5` still have `0` full passes on the hidden suite, leaving substantial headroom on contact-rich rigid/bimanual tasks.
 > - Among pure offline imitation baselines, **`ACT-Touch (L20)` (`3.664`) outperforms `ACT-Vision (L20)` (`2.046`) by +79% overall** (`S5: 11.85 vs. 1.20`, `S4: 2.25 vs. 0.90`, `S6: 2.25 vs. 1.57`, `S7: 4.95 vs. 4.65`), **`SmolVLA-Touch (O6)` (`1.671`) exceeds `SmolVLA-Vision (O6)` (`1.521`) by +10%**, and **`ACT-Vision (O6)` (`5.578`)** achieves `1/5` completion on `S7` (`27.12`).
 > - Closed-loop VBD deformable tasks (`S6`, `S7`) run with `vbd_soft_contact=True` tactile parity, `0.2 N` tactile deadband, `50 ms` crush debounce, and captured Warp CUDA Graphs (`6.7×–11.1×` substep speedup with `<0.04 mm` physical parity), reporting completed task counts (`passed`), episode simulation duration (`sim_s`), policy round-trip inference latency (`lat_ms`), embodiment badge (`L20` vs. `O6`), and network mode (`Offline` by default, or `Online / API` via explicit `org.evolabs.vtla.network="internet"` opt-in).
 
@@ -107,16 +109,18 @@ On `s1_grasp_slip_recovery` (AR5-08 + O6, unmodified `seven-scene-0.3.2`, zero p
 ├── starter/                   # Minimal evolabs.vtla.policy.v1 WebSocket starter & Agent API adapter
 │   ├── Dockerfile
 │   ├── server.py
+│   ├── s0_reflex_server.py    # Dex System 0 camera-free 100/200 Hz proprio+tactile reflex starter
 │   ├── agent_api/             # Zero-GPU async HTTP(S) VLM/Agent API adapter (Online / API mode)
 │   ├── ar508_l20_bimanual.v1.json
 │   ├── ar508_o6_bimanual.v1.json
 │   └── verify_policy_protocol.py
-├── baselines/                 # Official 3×2 BC/VLA baselines & Robot-Use Agent (RUA) reference controllers
+├── baselines/                 # Official 3×2 BC/VLA baselines & RUA / RUA+RL reference controllers
 │   ├── README.md
 │   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
 │   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
 │   ├── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
-│   └── rua/                   # Hybrid RUA (Offline/Online) & 0-GPU Pure Direct RUA reference controllers
+│   ├── rua/                   # Hybrid RUA (Offline/Online) & 0-GPU Pure Direct RUA reference controllers
+│   └── rua_rl/                # Modular RUA + RL (Offline S1+S0·RL & Online S2+S1+S0·RL) S1–S7 router & skills
 ├── scripts/                   # Dataset verification, stage segmentation, JPEG cache & tactile proxy
 │   ├── verify_dataset.py
 │   ├── generate_stages_json.py
@@ -178,17 +182,17 @@ vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --
 
 ### 4. Local Closed-Loop Evaluation (Public Dev Seeds — No Account or Submission Required)
 
-Want to evaluate your policy or research prototype locally on your own GPU **without registering or submitting to the official leaderboard**? Pull our public GHCR simulator image (`ghcr.io/luban-arena/vtla-sim:v1.3` / `:latest`), which ships the full MJWarp + Newton 1.5.1 VBD physics stack, `seven-scene-0.3.2` judge, and `vtla_s1_s7_eval.local_eval` runner for both **L20 (`46-DoF`)** and **O6 (`26-DoF`)**:
+Want to evaluate your policy or research prototype locally on your own GPU **without registering or submitting to the official leaderboard**? Pull our public GHCR simulator image (`ghcr.io/luban-arena/vtla-sim:v1.3.2` / `:v1.3` / `:latest`), which ships the full MJWarp + Newton 1.5.1 VBD physics stack, `seven-scene-0.3.2` judge, and `vtla_s1_s7_eval.local_eval` runner for both **L20 (`46-DoF`)** and **O6 (`26-DoF`)** (plus `--track s0 --control-hz 100|200` for Dex System 0):
 
 ```bash
 # 1. Pull the public S1–S7 simulator image (no authentication required)
-docker pull ghcr.io/luban-arena/vtla-sim:v1.3
+docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2
 
 # 2. Start your evolabs.vtla.policy.v1 WebSocket server on ws://127.0.0.1:8000,
 #    then run full S1–S7 closed-loop evaluation on public dev seeds (20261..20265):
 docker run --rm --gpus all --network host \
   -v "$PWD/vtla_eval_out:/out" \
-  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  ghcr.io/luban-arena/vtla-sim:v1.3.2 \
   -m vtla_s1_s7_eval.local_eval \
   --policy-url ws://127.0.0.1:8000 \
   --embodiment ar508_l20_bimanual.v1 \
@@ -196,11 +200,12 @@ docker run --rm --gpus all --network host \
 ```
 
 - **Switch hand embodiment**: pass `--embodiment ar508_o6_bimanual.v1` for LinkerHand O6 (`26-DoF`).
+- **Dex System 0 high-frequency track**: pass `--track s0 --control-hz 200 --tasks s1` (camera-free proprio + tactile reflex at 100 / 200 Hz; see [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)).
 - **Quick single-task iteration / Agent APIs / RGB videos**: pass `--tasks s1,s6,s7 --episodes 2`, `--request-timeout-s 120` (for remote VLM/Agent APIs), and `--record-rgb` to save 3-view RGB frames under `./vtla_eval_out/`.
 - **Anti-leakage guarantee**: local runs use public development seeds (`--seed-base 20261`, tagged `local_dev_eval`); official hidden leaderboard seeds remain strictly isolated on https://bench.luban.tech.
 
-### 5. Train & Submit an Official Baseline, RUA Controller, or Agent API Policy
-See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, [baselines/rua/README.md](baselines/rua/README.md) for the O6 **Robot-Use Agent (RUA)** reference implementations (`hybrid-rua-no-llm`, `hybrid-rua-gemini4neon`, and 0-GPU `pure-rua-direct-gemini4neon`), and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API` via explicit `LABEL org.evolabs.vtla.network="internet"`) to https://bench.luban.tech.
+### 5. Train & Submit an Official Baseline, RUA / RUA+RL Controller, or Agent API Policy
+See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, [baselines/rua/README.md](baselines/rua/README.md) for the O6 **Robot-Use Agent (RUA)** controllers (`hybrid-rua-no-llm`, `hybrid-rua-gemini4neon`, and 0-GPU `pure-rua-direct-gemini4neon`), [baselines/rua_rl/README.md](baselines/rua_rl/README.md) for the leaderboard-leading modular **RUA + RL** controllers (`rua-rl-online-gemini4neon` and `rua-rl-offline`), and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API` via explicit `LABEL org.evolabs.vtla.network="internet"`) to https://bench.luban.tech.
 
 ### 6. Paired Tactile Masking (`TRI`) & Perturbation Proxy
 Use `scripts/tactile_perturb_proxy.py` to interpose zero-masking (`--mode masked`), 7-channel `L1`/`L2` tactile degradations (`noise`, `gain`, `bias`, `failure`, `delay`, `dropout`, `deadband`), or OOD shifts transparently on any `evolabs.vtla.policy.v1` WebSocket policy server:
@@ -214,7 +219,7 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ## Citation
 
-If you find VTLA-Bench or its baselines useful in your research, please cite:
+If you find LinkerBot DexBench (VTLA-Bench) or its baselines useful in your research, please cite:
 
 ```bibtex
 @misc{vtlabench2026evolabs,

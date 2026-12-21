@@ -8,6 +8,8 @@ This directory provides the complete open-source reference code for the three O6
 | **`hybrid-rua-gemini4neon`** | `server.py --mode hybrid_rua` | `Online / API` | 1 | Event-driven async VLM planner + 30 Hz pure-NumPy FK/IK + frozen `ACT-Touch` + 6 skills | **14.301** (`5/5`, `97.40`) |
 | **`pure-rua-direct-gemini4neon`** | `server_direct.py` | `Online / API` | 0 | Zero-GPU async VLM planner + calibrated 3D multi-view vision + compliant O6 hand controller + 8 skills (no imitation weights) | **9.314** (`3/5`, `64.07`) |
 
+> **Looking for the modular `RUA + RL` controllers (`rua-rl-online-gemini4neon` `J=22.042` & `rua-rl-offline` `J=20.736`, with `S6` cup-nesting completions)?** See **[baselines/rua_rl/README.md](../rua_rl/README.md)**, which directly reuses this directory's `kinematics.py`, `skills.py`, `gemini_brain.py`, and `viz.py`.
+
 ---
 
 ## Module Layout
@@ -81,7 +83,7 @@ docker run --rm -d --name rua-local --read-only --tmpfs /tmp:size=1g --user 6553
 
 docker run --rm --gpus all --network host \
   -v "$PWD/vtla_eval_out:/out" \
-  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  ghcr.io/luban-arena/vtla-sim:v1.3.2 \
   -m vtla_s1_s7_eval.local_eval \
   --policy-url ws://127.0.0.1:8000 \
   --embodiment ar508_o6_bimanual.v1 \

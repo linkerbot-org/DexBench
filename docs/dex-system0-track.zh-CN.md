@@ -105,4 +105,4 @@ docker run --rm --gpus all --network host -v "$PWD/dex_s0_out:/out" \
 
 *(物理安全与权衡明细，`N=40`)*：`right_force_limit` 从 **`9/40` 降至 `3/40`**（峰值力中位数 `77.6 N → 45.5 N`、最大值 `1317.7 N → 482.9 N`），`penetration_limit` 从 **`16/40` 降至 `13/40`**（最大值 `46.34 mm → 13.52 mm`），`external_support_during_manipulation` 从 `2/40` 降至 `0/40`，`motion_passed` 达 `40/40`（`lat_p50` 均值 `1.30 ms`）；作为权衡，滑移中位数略增（`31.0 mm → 34.2 mm`），且 `30207, 30220` 新出现 `2/40` 次 `unsupported_release_gap`。在 `N=40` 下相对 `Arm E2` 的通关率增益（`+7.5 pp`）尚未达到统计显著。
 
-*\*说明：`Run A2` 在 TKE `vtla-sim-s1-s7:v4` + `eval_overlay`（横幅 `seven-scene-0.3.1`）完成，已核对 `4357cfc` 中 `0.3.1 → 0.3.2` 仅改动 S6 `cup_overgrip`，S1 规则完全一致；`Arm E2` × 40 与 `Run B` × 40 均在同一本机 RTX 5080 + `vtla-sim:v1.3.2`（`seven-scene-0.3.2`）完成。*
+*\*说明：`Run A2` 在云端评测环境（裁判版本 `seven-scene-0.3.1`）完成，已核对 `4357cfc` 中 `0.3.1 → 0.3.2` 仅改动 S6 `cup_overgrip`，S1 规则完全一致；`Arm E2` × 40 与 `Run B` × 40 均在同一本地 GPU 环境 + `ghcr.io/luban-arena/vtla-sim:v1.3.2`（`seven-scene-0.3.2`）完成。*

@@ -150,7 +150,7 @@ python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tac
 # （可选）使用公开 GHCR 镜像对远程 Agent API 进行本地全量/单场景闭环评测（放宽单步超时至 120 s）
 docker run --rm --gpus all --network host \
   -v "$PWD/vtla_eval_out:/out" \
-  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  ghcr.io/luban-arena/vtla-sim:v1.3.2 \
   -m vtla_s1_s7_eval.local_eval \
   --policy-url ws://127.0.0.1:8000 \
   --embodiment ar508_l20_bimanual.v1 \

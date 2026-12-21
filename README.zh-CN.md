@@ -20,7 +20,7 @@
   <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench 七场景灵巧操作评测套件（S1–S7）" width="100%">
 </p>
 
-**VTLA-Bench（Luban Arena / 鲁班擂台）** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
+**LinkerBot DexBench（原 VTLA-Bench · Luban Arena / 鲁班擂台）** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
 
 - **在线盲测竞技场与实时榜单**：https://bench.luban.tech
 - **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2`（`:v1.3`、`:latest`）
@@ -56,7 +56,7 @@
 
 ## 官方基线与实时盲测榜单（`bench.luban.tech`）
 
-12 组官方 BC/VLA 基线均严格在公开 350 集训练数据（每任务 50 条演示）上离线训练，并在视觉 vs. 视触觉消融中保持架构与正则化完全对齐，运行于默认全断网 **`Offline`** 沙箱（仅在 Dockerfile 显式声明 `LABEL org.evolabs.vtla.network="internet"` 时启用联网模式）。另有 3 组 O6 **具身技能代理（RUA）** 控制器（含离线规则调度混合架构与 `Online / API` 远程 VLM 调度架构）在同一隐藏评测集（`seven-scene-0.3.2`，`judge_hash = 2fa1eb0eba036454`）上同榜盲测。实时榜单见 https://bench.luban.tech。
+12 组官方 BC/VLA 基线均严格在公开 350 集训练数据（每任务 50 条演示）上离线训练，并在视觉 vs. 视触觉消融中保持架构与正则化完全对齐，运行于默认全断网 **`Offline`** 沙箱（仅在 Dockerfile 显式声明 `LABEL org.evolabs.vtla.network="internet"` 时启用联网模式）。另有 5 组 O6 **具身技能代理（`RUA` 与 `RUA + RL`）** 控制器（含离线规则/残差 PPO 混合架构与 `Online / API` 远程 VLM 调度架构）在同一隐藏评测集（`seven-scene-0.3.2`，`judge_hash = 2fa1eb0eba036454`）上同榜盲测（实时榜单共 17 条记录，见 https://bench.luban.tech）。
 
 ### 当前活跃统一多灵巧手赛道：`l20-bimanual-v1.1-hidden@2026-12`（`L20 · 46-DoF` & `O6 · 26-DoF`）
 
@@ -65,21 +65,23 @@
 | 模型 | 架构分层 | 灵巧手构型 | 网络模式 | 输入模态 / 类型 | 综合得分 `J` | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
 |---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | *Scripted Oracle Ref* | *Oracle* | *L20 / O6* | *参考* | *仿真特权真值参考* | *95.0* | — | — | — | — | — | — | *95.00* |
-| **hybrid-rua-no-llm** | `S1+S0` | O6 (`26-DoF`) | `Offline` | 混合 RUA（规则调度 + ACT-Touch + 技能库） | **15.575** | 3.00 | **1.80** | 1.35 | 1.57 | 1.50 | **2.25** | **97.55** *(5/5)* |
-| **hybrid-rua-gemini4neon** | `S2+S0` | O6 (`26-DoF`) | `Online / API` | 混合 RUA（VLM + ACT-Touch + 技能库） | **14.301** | 0.00 | 0.00 | 0.45 | 0.00 | 0.00 | **2.25** | **97.40** *(5/5)* |
-| **pure-rua-direct-gemini4neon** | `S2` | O6 (`26-DoF`) | `Online / API` | 纯 RUA（零 GPU VLM + 技能库） | **9.314** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.12 | **64.07** *(3/5)* |
-| **ACT-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 | **5.578** | **3.15** | 1.50 | **1.80** | 1.35 | **1.88** | **2.25** | 27.12 *(1/5)* |
-| **ACT-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **3.664** | 2.55 | 0.90 | **0.90** | **2.25** | **11.85** | **2.25** | 4.95 |
-| **ACT-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **3.279** | 2.77 | **1.80** | 0.90 | 1.12 | 1.35 | **2.25** | 12.75 |
-| **ACT-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 | **2.046** | **3.30** | **1.80** | **0.90** | 0.90 | 1.20 | 1.57 | 4.65 |
-| **DiffPol-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 | **2.046** | 0.60 | **1.80** | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
-| **SmolVLA-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
-| **SmolVLA-Vision** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 | **1.521** | 0.75 | **1.80** | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
-| **SmolVLA-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | **5.40** |
-| **DiffPol-Touch** | `S1 (28.6Hz)` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
-| **SmolVLA-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
-| **DiffPol-Vision** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
-| **DiffPol-Touch** | `S1 (28.6Hz)` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
+| **rua-rl-online-gemini4neon** | `S2+S1+S0 · RL` | O6 (`26-DoF`) | `Online / API` | RUA+RL（VLM + 第 0 帧视觉/ACT + 触觉 PPO 与技能） | **22.042** | 2.25 | **3.00** | 1.57 | **2.70** | 0.45 | 46.75 *(2/5)* | **97.57** *(5/5)* |
+| **rua-rl-offline** | `S1+S0 · RL` | O6 (`26-DoF`) | `Offline` | RUA+RL（第 0 帧视觉/ACT + 触觉 PPO 与技能） | **20.736** | **3.38** | **3.00** | **7.65** | 2.48 | 0.90 | **46.82** *(2/5)* | 80.93 *(4/5)* |
+| **hybrid-rua-no-llm** | `S1+S0` | O6 (`26-DoF`) | `Offline` | 混合 RUA（规则调度 + ACT-Touch + 技能库） | **15.575** | 3.00 | 1.80 | 1.35 | 1.57 | 1.50 | 2.25 | 97.55 *(5/5)* |
+| **hybrid-rua-gemini4neon** | `S2+S1+S0` | O6 (`26-DoF`) | `Online / API` | 混合 RUA（VLM + ACT-Touch + 技能库） | **14.301** | 0.00 | 0.00 | 0.45 | 0.00 | 0.00 | 2.25 | 97.40 *(5/5)* |
+| **pure-rua-direct-gemini4neon** | `S2 · Agent` | O6 (`26-DoF`) | `Online / API` | 纯 RUA（零 GPU VLM + 技能库） | **9.314** | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.12 | 64.07 *(3/5)* |
+| **ACT-Vision** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 | **5.578** | 3.15 | 1.50 | 1.80 | 1.35 | 1.88 | 2.25 | 27.12 *(1/5)* |
+| **ACT-Touch** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **3.664** | 2.55 | 0.90 | 0.90 | 2.25 | **11.85** | 2.25 | 4.95 |
+| **ACT-Touch** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **3.279** | 2.77 | 1.80 | 0.90 | 1.12 | 1.35 | 2.25 | 12.75 |
+| **ACT-Vision** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 | **2.046** | 3.30 | 1.80 | 0.90 | 0.90 | 1.20 | 1.57 | 4.65 |
+| **DiffPol-Vision** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 | **2.046** | 0.60 | 1.80 | 0.00 | 0.00 | 0.82 | 1.80 | 9.30 |
+| **SmolVLA-Touch** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **1.671** | 1.12 | 1.20 | 1.35 | 0.68 | 1.50 | 1.35 | 4.50 |
+| **SmolVLA-Vision** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 | **1.521** | 0.75 | 1.80 | 0.90 | 0.45 | 1.12 | 1.12 | 4.50 |
+| **SmolVLA-Vision** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 | **1.446** | 0.90 | 1.20 | 0.45 | 0.00 | 0.23 | 1.95 | 5.40 |
+| **DiffPol-Touch** | `S1 · 28.6Hz` | O6 (`26-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **1.018** | 0.30 | 0.00 | 0.45 | 0.00 | 0.90 | 0.23 | 5.25 |
+| **SmolVLA-Touch** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **0.782** | 0.00 | 0.90 | 0.00 | 0.90 | 0.23 | 0.45 | 3.00 |
+| **DiffPol-Vision** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 | **0.632** | 0.00 | 1.20 | 0.45 | 0.00 | 0.00 | 0.00 | 2.77 |
+| **DiffPol-Touch** | `S1 · 28.6Hz` | L20 (`46-DoF`) | `Offline` | 视觉 + 本体 + 触觉 | **0.536** | 0.00 | 0.30 | 0.00 | 0.45 | 0.00 | 0.00 | 3.00 |
 
 ### Dex System 0 参考消融（`S1` · 140 集全新未调参留出种子 `30101–30120`）
 *（独立受控参考实验，不混入上方 35 集 `G=verified` 正式盲测榜单）*
@@ -92,7 +94,7 @@
 - **原生 `200 Hz` `--track s0`（40 种子配对 `30101–30120` + `30201–30220`，`v1.3.2`）**：保持物理等效手部滤波 `ema_hand=0.060`（`Run B`, `τ≈82 ms`）取得 **`23/40 (57.5%)`**、`mean_J = 62.03`、`viol = 14/40`、`right_force_limit = 3/40`（对比 `Arm E2 @ 28.57 Hz`：`20/40 (50.0%)`、`mean_J = 56.13`、`viol = 18/40`、`right_force_limit = 9/40`；峰值力中位数 `77.6→45.5 N`、`lat p50 = 1.30 ms`；`+7.5 pp`，`N=40` 下 McNemar `p=0.6636` 尚未显著）。在全新留出集 `30201–30220`（`N=20`）上，`Run B`（`12/20`, `60%`）显著优于激进滤波 `Run A2`（`ema_hand=0.15`, `τ≈31 ms`, `4/20`, `20%`，McNemar `p=0.0386`，`ΔJ=+34.98`，置换 `p=0.0274`）。详见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)。
 
 > **核心观察与评测遥测**：
-> - 在统一 `v1.1` 赛道（`l20-bimanual-v1.1-hidden@2026-12`，`seven-scene-0.3.2`）上，3 组 O6 **RUA / 技能组合控制器**在盲箱软球抓取 `S7` 中合计取得 **13/15 集完整通关**（`hybrid-rua-no-llm` `5/5` 得 `97.55`，`hybrid-rua-gemini4neon` `5/5` 得 `97.40`，`pure-rua-direct-gemini4neon` `3/5` 得 `64.07`），但在 `S1–S6` 共 90 集刚体/双臂/柔性套杯任务中仍为 `0` 通关，凸显复杂富接触灵巧操控的挑战空间。
+> - 在统一 `v1.1` 赛道（`l20-bimanual-v1.1-hidden@2026-12`，`seven-scene-0.3.2`）上，新增模块化 **`RUA + RL` 控制器**（`baselines/rua_rl/`）首次攻克柔性纸杯双臂套叠（`S6` 各取得 **`2/5` 通关**，分项 `46.75` / `46.82`），推动 **`rua-rl-online-gemini4neon`**（`S2+S1+S0 · RL`，均值延迟 `4.8 ms`）升至 **`J = 22.042`（`7/35` 通关：`S6 2/5`，`S7 5/5`）**、离线 **`rua-rl-offline`**（`S1+S0 · RL`，`4.8 ms`）升至 **`J = 20.736`（`6/35` 通关：`S6 2/5`，`S7 4/5`）**。5 组 RUA / RUA+RL 控制器在 `S7` 合计取得 **22/25 集通关**，而 `S1–S5` 在 35 集隐藏盲测中仍为 `0` 完整通关，凸显复杂富接触灵巧操控的挑战空间。
 > - 在纯离线模仿学习基线中，**`ACT-Touch (L20)`（`3.664`）综合得分高于 `ACT-Vision (L20)`（`2.046`）达 +79%**（`S5: 11.85 vs. 1.20`，`S4: 2.25 vs. 0.90`，`S6: 2.25 vs. 1.57`，`S7: 4.95 vs. 4.65`），**`SmolVLA-Touch (O6)`（`1.671`）高于 `SmolVLA-Vision (O6)`（`1.521`）+10%**，**`ACT-Vision (O6)`（`5.578`）** 在 `S7` 取得 `1/5` 通关（`27.12`）。
 > - 柔性体 VBD 任务（`S6`、`S7`）全程启用 `vbd_soft_contact=True` 软接触触觉反馈、`0.2 N` 触觉死区、`50 ms` 捏压防抖与 Warp CUDA Graph 子步图捕获（`<0.04 mm` 物理等价下实现 `6.7×–11.1×` 提速），榜单同步披露通关集数（`passed`）、平均仿真时长（`sim_s`）、策略往返延迟（`lat_ms`）、构型徽标（`L20`/`O6`）及网络模式（默认 `Offline`，显式声明 `org.evolabs.vtla.network="internet"` 后为 `Online / API`）。
 
@@ -112,12 +114,13 @@
 │   ├── ar508_l20_bimanual.v1.json
 │   ├── ar508_o6_bimanual.v1.json
 │   └── verify_policy_protocol.py
-├── baselines/                 # 官方 3×2 BC/VLA 基线与 Robot-Use Agent (RUA) 参考实现
+├── baselines/                 # 官方 3×2 BC/VLA 基线与 RUA / RUA+RL 参考实现
 │   ├── README.md
 │   ├── act/                   # train_act_touch.py, act_policy_server.py, Dockerfile.act
 │   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
 │   ├── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
-│   └── rua/                   # O6 混合 RUA（离线/联网）与零 GPU 纯直接 RUA 参考控制器
+│   ├── rua/                   # O6 混合 RUA（离线/联网）与零 GPU 纯直接 RUA 参考控制器
+│   └── rua_rl/                # 模块化 RUA + RL（离线 S1+S0·RL / 联网 S2+S1+S0·RL）S1–S7 路由与接触技能
 ├── scripts/                   # 数据集校验、阶段切分、JPEG 预缓存与触觉扰动代理
 │   ├── verify_dataset.py
 │   ├── generate_stages_json.py
@@ -179,17 +182,17 @@ vtla-policy-check vtla-starter:v1 --contract ar508_l20_bimanual.v1 --steps 10 --
 
 ### 4. 本地闭环仿真评测（公开开发种子 — 无需注册账号或上传打榜）
 
-如果只想在自己的 GPU 上本地评测模型或研究原型、**暂不注册账号或提交到官方榜单**，可以直接免登录拉取我们公开在 GHCR 的 S1–S7 仿真评测镜像（`ghcr.io/luban-arena/vtla-sim:v1.3` / `:latest`），内置完整 MJWarp + Newton 1.5.1 VBD 物理引擎、`seven-scene-0.3.2` 官方裁判以及 `vtla_s1_s7_eval.local_eval` 评测入口，同时支持 **L20（`46-DoF`）** 与 **O6（`26-DoF`）**：
+如果只想在自己的 GPU 上本地评测模型或研究原型、**暂不注册账号或提交到官方榜单**，可以直接免登录拉取我们公开在 GHCR 的 S1–S7 仿真评测镜像（`ghcr.io/luban-arena/vtla-sim:v1.3.2` / `:v1.3` / `:latest`），内置完整 MJWarp + Newton 1.5.1 VBD 物理引擎、`seven-scene-0.3.2` 官方裁判以及 `vtla_s1_s7_eval.local_eval` 评测入口，同时支持 **L20（`46-DoF`）**、**O6（`26-DoF`）** 与 **Dex System 0 `100 / 200 Hz`** 高频赛道：
 
 ```bash
 # 1. 免登录拉取公开 S1–S7 仿真评测镜像
-docker pull ghcr.io/luban-arena/vtla-sim:v1.3
+docker pull ghcr.io/luban-arena/vtla-sim:v1.3.2
 
 # 2. 在本地启动你的 evolabs.vtla.policy.v1 WebSocket 策略服务（监听 ws://127.0.0.1:8000），
 #    随后使用公开开发种子（20261..20265）运行全量 S1–S7 闭环仿真评测：
 docker run --rm --gpus all --network host \
   -v "$PWD/vtla_eval_out:/out" \
-  ghcr.io/luban-arena/vtla-sim:v1.3 \
+  ghcr.io/luban-arena/vtla-sim:v1.3.2 \
   -m vtla_s1_s7_eval.local_eval \
   --policy-url ws://127.0.0.1:8000 \
   --embodiment ar508_l20_bimanual.v1 \
@@ -197,12 +200,14 @@ docker run --rm --gpus all --network host \
 ```
 
 - **切换灵巧手构型**：传入 `--embodiment ar508_o6_bimanual.v1` 即可切换为 LinkerHand O6（`26-DoF`）。
+- **Dex System 0 高频去视觉赛道**：传入 `--track s0 --control-hz 200 --tasks s1` 即可在原生 100 / 200 Hz 下评测本体+触觉反射策略（详见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)）。
 - **单场景快速迭代 / 远程 Agent API / 录制 RGB**：支持 `--tasks s1,s6,s7 --episodes 2`、`--request-timeout-s 120`（用于远程 VLM/Agent API）以及 `--record-rgb`（在 `./vtla_eval_out/` 下保存三视角 RGB 图像与汇总报告 `summary.json`）。
 - **隐藏集防泄露保证**：本地评测固定使用公开开发种子（默认 `--seed-base 20261`，标记为 `local_dev_eval`）；官方隐藏打榜种子严格隔离在 https://bench.luban.tech 评测后端。
 
-### 5. 训练官方基线、运行 RUA 参考控制器或提交 Agent API 打榜
+### 5. 训练官方基线、运行 RUA / RUA+RL 参考控制器或提交 Agent API 打榜
 - 官方 `ACT`、`Diffusion Policy` 与 `SmolVLA`（`Touch` vs. `Vision` 3×2 基线矩阵）完整训练与推理打包命令见 [baselines/README.md](baselines/README.md)。
-- 榜单前排 O6 **Robot-Use Agent（RUA）** 完整参考实现（含离线 `hybrid-rua-no-llm`、联网 `hybrid-rua-gemini4neon` 与零 GPU `pure-rua-direct-gemini4neon`）见 [baselines/rua/README.md](baselines/rua/README.md)。
+- 榜单前排 O6 **Robot-Use Agent（RUA）** 参考实现（含离线 `hybrid-rua-no-llm`、联网 `hybrid-rua-gemini4neon` 与零 GPU `pure-rua-direct-gemini4neon`）见 [baselines/rua/README.md](baselines/rua/README.md)。
+- 榜单榜首模块化 **RUA + RL** 参考实现（含联网 `rua-rl-online-gemini4neon` 与离线 `rua-rl-offline`）见 [baselines/rua_rl/README.md](baselines/rua_rl/README.md)。
 - 外部 VLM / LLM / Agent API 联网打榜指南（需在 Dockerfile 显式声明 `LABEL org.evolabs.vtla.network="internet"`）见 [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md)。
 
 ### 6. 配对触觉遮蔽（`TRI`）与 7 通道扰动代理
@@ -217,7 +222,7 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ## 引用方式
 
-如果 VTLA-Bench 或官方基线对你的研究有所帮助，欢迎引用：
+如果 LinkerBot DexBench（VTLA-Bench）或官方基线对你的研究有所帮助，欢迎引用：
 
 ```bibtex
 @misc{vtlabench2026evolabs,

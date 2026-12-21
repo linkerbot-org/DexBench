@@ -19,12 +19,21 @@ jobs:
           pip install -e ".[test,protocol]"
           pip install -e "./tools/vtla-policy-check"
           pip install pillow av scipy aiohttp
-      - name: Syntax check starter and baselines
+      - name: Syntax check starter, envs, and baselines
         run: |
           python3 -m py_compile \
             starter/server.py \
+            starter/s0_reflex_server.py \
             starter/verify_policy_protocol.py \
             starter/agent_api/agent_server.py \
+            envs/s1_dex_s0_vec/bc_base.py \
+            envs/s1_dex_s0_vec/features.py \
+            envs/s1_dex_s0_vec/ppo_model.py \
+            envs/s1_dex_s0_vec/s1_vec_env.py \
+            envs/s1_dex_s0_vec/serve_s0_policy.py \
+            envs/s1_dex_s0_vec/train_bc_base.py \
+            envs/s1_dex_s0_vec/train_s1_s0_ppo.py \
+            envs/s1_dex_s0_vec/vis_prior.py \
             baselines/act/train_act_touch.py \
             baselines/act/act_policy_server.py \
             baselines/diffusion/train_diffusion_policy.py \
@@ -41,6 +50,16 @@ jobs:
             baselines/rua/direct_brain.py \
             baselines/rua/server_direct.py \
             baselines/rua/viz.py \
+            baselines/rua_rl/server.py \
+            baselines/rua_rl/rl_controllers.py \
+            baselines/rua_rl/s1_controller.py \
+            baselines/rua_rl/s2_vis.py \
+            baselines/rua_rl/s3_vis.py \
+            baselines/rua_rl/s4_vis.py \
+            baselines/rua_rl/s4_controller.py \
+            baselines/rua_rl/s5_vis.py \
+            baselines/rua_rl/s6_vis.py \
+            baselines/rua_rl/s6_controller.py \
             scripts/verify_dataset.py \
             scripts/generate_stages_json.py \
             scripts/build_jpeg_cache.py \
