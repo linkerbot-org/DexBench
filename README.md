@@ -217,6 +217,14 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ---
 
+## Community
+
+Scan the QR code to join the **DexGauge WeChat Community** for benchmark updates, local evaluation support, and leaderboard discussion:
+
+<p align="center">
+  <img src="assets/wechat-dexgauge-qr.png" alt="DexGauge WeChat Community QR Code" width="180">
+</p>
+
 ## Citation
 
 If you find LinkerBot DexGauge or its baselines useful in your research, please cite:

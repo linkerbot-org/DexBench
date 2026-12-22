@@ -48,6 +48,7 @@ def test_valid_cpu_image():
     (("Config", "Labels", "org.evolabs.vtla.gpu-count"), "-1", "image_gpu_count_invalid"),
     (("Config", "Labels", "org.evolabs.vtla.gpu-memory-gb"), "nan", "image_gpu_memory_invalid"),
     (("Config", "Labels", "org.evolabs.vtla.network"), "vpn", "image_network_label_invalid"),
+    (("Config", "Labels", "org.evolabs.vtla.adaptation"), "prompted", "image_adaptation_label_invalid"),
 ])
 def test_static_reason_codes(path, value, reason):
     document = copy.deepcopy(image_document())
@@ -77,6 +78,24 @@ def test_network_label_modes(raw, expected):
     if raw is not None:
         document["Config"]["Labels"]["org.evolabs.vtla.network"] = raw
     assert validate_image(document, RIGHT)["network_mode"] == expected
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    (None, None),
+    ("zero-shot", "zero-shot"),
+    ("ZeroShot", "zero-shot"),
+    ("finetuned", "finetuned"),
+    ("fine-tuned", "finetuned"),
+    ("in-domain", "finetuned"),
+    ("RL", "rl"),
+    ("rl-adapted", "rl"),
+    ("rl-trained", "rl"),
+])
+def test_adaptation_label_values(raw, expected):
+    document = image_document()
+    if raw is not None:
+        document["Config"]["Labels"]["org.evolabs.vtla.adaptation"] = raw
+    assert validate_image(document, RIGHT)["adaptation"] == expected
 
 
 def test_multi_contract_embodiment_allowlist():

@@ -20,6 +20,7 @@
 | 本体标签 | 必须声明 `org.evolabs.vtla.embodiment=ar508_l20_bimanual.v1`（紧凑型双手合同 `ar508_o6_bimanual.v1` 及单手合同 `ar508_l20_right.v1` / `ar508_o6_right.v1` 按对应赛道公告开放）。 |
 | GPU 标签 | `org.evolabs.vtla.gpu-count` 可选，缺省为 `1`；允许值为 `0`（纯 CPU / Agent API 适配器）或 `1`（单卡 GPU），超出平台上限返回预检/调度拒绝。`org.evolabs.vtla.gpu-memory-gb` 可选（正有限数，表示最低显存 GB）。 |
 | 网络模式标签 | `org.evolabs.vtla.network` 可选，允许值为 `"offline"`（**默认**，全断网沙箱）或 `"internet"`（需显式声明以启用受控公网出网 `Online / API` 模式，排行榜自动显示 `Online / API` 徽标）；填其他值在静态预检阶段拒绝（`image_network_label_invalid`）。 |
+| 训练范式标签 | `org.evolabs.vtla.adaptation` 可选，用于在榜单标注并筛选策略的任务数据适应方式，允许值为 `"zero-shot"`（零样本，未使用 S1–S7 示教或仿真 RL 训练）、`"finetuned"`（公开 S1–S7 示教数据域内微调）或 `"rl"`（允许在公开仿真环境中进行 RL 交互训练）；填其他值在静态预检阶段拒绝（`image_adaptation_label_invalid`）。 |
 | 用户与入口 | 必须声明非 root `USER`（禁止 UID `0` / `root`，推荐 `65532:65532`），并提供有效 `ENTRYPOINT` 或 `CMD`；服务监听 `0.0.0.0:${VTLA_PORT}`（缺省 `8000`）。 |
 | 镜像体积 | 解压后层大小总和上限为 **30 GB**（`30,000,000,000` bytes）。 |
 | 文件系统与权限 | 托管沙箱强制 `readOnlyRootFilesystem: true`、`runAsNonRoot: true`、`runAsUser: 65532`、`allowPrivilegeEscalation: false`、`capabilities.drop: ["ALL"]`、`seccompProfile: RuntimeDefault`；仅挂载 `/tmp` 可写。 |

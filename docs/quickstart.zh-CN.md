@@ -157,7 +157,7 @@ docker run --rm --gpus all --network host \
 
 ## 7. 提交前核对清单
 
-- [ ] 镜像架构为 `linux/amd64`，含 `org.evolabs.vtla.protocol=1`、`org.evolabs.vtla.embodiment`（`ar508_l20_bimanual.v1` 或 `ar508_o6_bimanual.v1`）、`org.evolabs.vtla.gpu-count`（`0` 或 `1`），默认全断网 `offline`（联网 `Online / API` 需显式声明 `org.evolabs.vtla.network="internet"`），并声明非 root `USER` 与有效入口。
+- [ ] 镜像架构为 `linux/amd64`，含 `org.evolabs.vtla.protocol=1`、`org.evolabs.vtla.embodiment`（`ar508_l20_bimanual.v1` 或 `ar508_o6_bimanual.v1`）、`org.evolabs.vtla.gpu-count`（`0` 或 `1`），默认全断网 `offline`（联网 `Online / API` 需显式声明 `org.evolabs.vtla.network="internet"`），可选声明 `org.evolabs.vtla.adaptation`（`"zero-shot"` / `"finetuned"` / `"rl"`），并声明非 root `USER` 与有效入口。
 - [ ] 运行时只写 `/tmp`；离线模型权重与分词器/处理器已全部打入镜像（联网 `Online / API` 适配器见 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)）。
 - [ ] WebSocket 首帧 `metadata` 字段完整、跨连接字节完全恒定，且不含任何密钥或宿主敏感路径。
 - [ ] 新连接或 `vtla.episode_id` 变化时清空跨集隐状态，动作满足 30 Hz `absolute_joint_position_rad` 合同维度与有限值要求。

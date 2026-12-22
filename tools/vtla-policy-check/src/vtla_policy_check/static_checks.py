@@ -49,6 +49,28 @@ def _network_mode(labels):
     return val
 
 
+_ADAPTATION_ALIASES = {
+    "zero-shot": "zero-shot",
+    "zeroshot": "zero-shot",
+    "finetuned": "finetuned",
+    "fine-tuned": "finetuned",
+    "in-domain": "finetuned",
+    "rl": "rl",
+    "rl-adapted": "rl",
+    "rl-trained": "rl",
+}
+
+
+def _adaptation(labels):
+    raw = labels.get(LABEL_PREFIX + "adaptation")
+    if raw is None:
+        return None
+    val = str(raw).strip().lower()
+    if val not in _ADAPTATION_ALIASES:
+        raise _static_fault("image_adaptation_label_invalid", raw)
+    return _ADAPTATION_ALIASES[val]
+
+
 def validate_image(document, contract_id: str | Sequence[str]):
     """校验 ``docker image inspect`` 的单条 JSON；输入不可信，缺字段一律 fail closed。"""
     try:
@@ -82,6 +104,7 @@ def validate_image(document, contract_id: str | Sequence[str]):
         raise _static_fault("image_entrypoint_required")
     gpu_count, gpu_memory = _gpu_count(labels), _gpu_memory(labels)
     network_mode = _network_mode(labels)
+    adaptation = _adaptation(labels)
     return {
         "image_id": document.get("Id"),
         "repo_digests": document.get("RepoDigests") or [],
@@ -91,6 +114,7 @@ def validate_image(document, contract_id: str | Sequence[str]):
         "gpu_count": gpu_count,
         "gpu_memory_gb": gpu_memory,
         "network_mode": network_mode,
+        "adaptation": adaptation,
     }
 
 

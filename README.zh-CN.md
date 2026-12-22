@@ -220,6 +220,14 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ---
 
+## 交流社区
+
+微信扫码加入 **DexGauge 官方交流群**，获取评测更新、本地仿真支持与榜单交流：
+
+<p align="center">
+  <img src="assets/wechat-dexgauge-qr.png" alt="DexGauge 官方微信交流群二维码" width="180">
+</p>
+
 ## 引用方式
 
 如果 LinkerBot DexGauge 或官方基线对你的研究有所帮助，欢迎引用：
