@@ -226,7 +226,7 @@ If you find LinkerBot DexGauge (VTLA-Bench) or its baselines useful in your rese
 ```bibtex
 @misc{vtlabench2026evolabs,
   title        = {VTLA-Bench: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
-  author       = {Langyong Shi and Pengfei Wang and Xiaoxiao Hu and Runru Zhang and Chengjin Pi and Yulong Zhao and Shuo Gao and Wenli Li and Zhengxu Hou and Lingfei Liao and Qiangang Zhu and Wei Cheng and Chaojie Dong and Yongchao Huang and Chunle Gao and Yi He and Yuhang Li and Tongyu Wei},
+  author       = {Shi, Langyong and Wang, Pengfei and Hu, Xiaoxiao and Zhang, Runru and Pi, Chengjin and Zhao, Yulong and Gao, Shuo and Li, Wenli and Hou, Zhengxu and Liao, Lingfei and Zhu, Qiangang and Cheng, Wei and Dong, Chaojie and Huang, Yongchao and Gao, Chunle and He, Yi and Li, Yuhang and Wei, Tongyu},
   year         = {2026},
   howpublished = {\url{https://bench.luban.tech}},
   note         = {GitHub: \url{https://github.com/luban-arena/vtla-bench}}
