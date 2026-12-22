@@ -64,7 +64,7 @@ def main() -> None:
         "--demo-root",
         type=Path,
         default=Path("./vtla_data_o6/s1_grasp_slip_recovery"),
-        help="Path to extracted public O6 S1 archive from luban-arena/vtla-bench-dataset.",
+        help="Path to extracted public O6 S1 archive from luban-arena/DexGaugeDataset.",
     )
     ap.add_argument("--can-cluster", choices=("heavy", "light"), default="heavy")
     ap.add_argument("--epochs", type=int, default=600)

@@ -22,7 +22,7 @@ All Actor observations are strictly public (`q_r, dq_r, u_prev - q_r, u_base_r, 
 
 - `s1_vec_env.py` — 64-env GPU-vectorized MJWarp `S1VecResidualEnv` with train-seed firewall and time-invariant reward/stage scaling across `28.57 / 100 / 200 Hz`.
 - `features.py` — Calibrated `NewtonTactileO6` 20-D tactile encoder (includes exact `right.Thumb` column-axis parity), 57-D BC obs, 99-D public Actor obs, and `assert_train_seed()`.
-- `bc_base.py` / `train_bc_base.py` — Mean-anchored GRU BC prior trained from the public O6 S1 archive (`luban-arena/vtla-bench-dataset`).
+- `bc_base.py` / `train_bc_base.py` — Mean-anchored GRU BC prior trained from the public O6 S1 archive (`luban-arena/DexGaugeDataset`).
 - `ppo_model.py` — Asymmetric Actor-Critic (`GRU` or `MLP`).
 - `vis_prior.py` — Zero-leakage step-0 public `head` RGB localization + public AR5-08 kinematics IK trajectory alignment.
 - `train_s1_s0_ppo.py` — End-to-end Residual PPO trainer (`--control-hz 200|100|28.6`).
@@ -32,7 +32,7 @@ All Actor observations are strictly public (`q_r, dq_r, u_prev - q_r, u_base_r, 
 
 ## 3. Quickstart Inside `ghcr.io/luban-arena/vtla-sim:v1.4.0`
 
-### Step A: Train the public BC base prior (from `luban-arena/vtla-bench-dataset` O6 S1)
+### Step A: Train the public BC base prior (from `luban-arena/DexGaugeDataset` O6 S1)
 ```bash
 python3 envs/s1_dex_s0_vec/train_bc_base.py \
   --demo-root ./vtla_data_o6/s1_grasp_slip_recovery \

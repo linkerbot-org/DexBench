@@ -17,14 +17,14 @@ This directory contains the full training and Luban Arena inference server code 
 
 ## 1. Download & Verify the Official Dataset (L20 46-DoF & O6 26-DoF Cohorts, 350 + 350 = 700 Episodes)
 
-The official dataset `luban-arena/vtla-bench-dataset` (`v0.3.1-beta`, featuring the zero-clipping S7 P2 real-physics 90-bristle blind mystery-box curtain and subtask `stages.json` annotations) is publicly hosted on both **[Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)** and **[ModelScope](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)** (public OpenUSD robot & 10-finger VBD elastomer tactile assets are also available at **[Hugging Face `vtla-bench-assets`](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)**):
+The official dataset `luban-arena/DexGaugeDataset` (`v0.3.1-beta`, featuring the zero-clipping S7 P2 real-physics 90-bristle blind mystery-box curtain and subtask `stages.json` annotations) is publicly hosted on both **[Hugging Face](https://huggingface.co/datasets/luban-arena/DexGaugeDataset)** and **[ModelScope](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)** (public OpenUSD robot & 10-finger VBD elastomer tactile assets are also available at **[Hugging Face `DexGaugeAsset`](https://huggingface.co/datasets/luban-arena/DexGaugeAsset)**):
 
 ```bash
 # Option A: Download via Hugging Face CLI (Global)
 pip install -U "huggingface_hub[cli]"
-huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset \
+huggingface-cli download --repo-type dataset luban-arena/DexGaugeDataset \
   --exclude "o6/*" --local-dir ./vtla_data
-huggingface-cli download --repo-type dataset luban-arena/vtla-bench-dataset \
+huggingface-cli download --repo-type dataset luban-arena/DexGaugeDataset \
   --include "o6/*" --local-dir ./vtla_data_o6
 
 # Option B: Download via ModelScope CLI (China Mirror)
