@@ -221,12 +221,12 @@ python3 scripts/tactile_perturb_proxy.py \
 
 If you find LinkerBot DexGauge (VTLA-Bench) or its baselines useful in your research, please cite:
 
-**Authors:** 石浪涌, 王鹏飞, 胡潇潇, 章润如, 皮程锦, 赵雨龙, 高硕, 李文礼, 侯政旭, 廖凌飞, 朱前岗, 程伟, 董超杰, 黄永超, 高春乐, 何祎, 李宇航, 魏桐雨
+**Authors:** Langyong Shi, Pengfei Wang, Xiaoxiao Hu, Runru Zhang, Chengjin Pi, Yulong Zhao, Shuo Gao, Wenli Li, Zhengxu Hou, Lingfei Liao, Qiangang Zhu, Wei Cheng, Chaojie Dong, Yongchao Huang, Chunle Gao, Yi He, Yuhang Li, Tongyu Wei
 
 ```bibtex
 @misc{vtlabench2026evolabs,
   title        = {VTLA-Bench: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
-  author       = {石浪涌 and 王鹏飞 and 胡潇潇 and 章润如 and 皮程锦 and 赵雨龙 and 高硕 and 李文礼 and 侯政旭 and 廖凌飞 and 朱前岗 and 程伟 and 董超杰 and 黄永超 and 高春乐 and 何祎 and 李宇航 and 魏桐雨},
+  author       = {Langyong Shi and Pengfei Wang and Xiaoxiao Hu and Runru Zhang and Chengjin Pi and Yulong Zhao and Shuo Gao and Wenli Li and Zhengxu Hou and Lingfei Liao and Qiangang Zhu and Wei Cheng and Chaojie Dong and Yongchao Huang and Chunle Gao and Yi He and Yuhang Li and Tongyu Wei},
   year         = {2026},
   howpublished = {\url{https://bench.luban.tech}},
   note         = {GitHub: \url{https://github.com/luban-arena/vtla-bench}}
