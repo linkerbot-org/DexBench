@@ -8,7 +8,7 @@
 [![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.4.0-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
 [![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
 [![HF Assets](https://img.shields.io/badge/%F0%9F%A4%97%20Assets-vtla--bench--assets-d97706)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
-[![ModelScope](https://img.shields.io/badge/ModelScope-vtla--bench--dataset-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+[![ModelScope](https://img.shields.io/badge/ModelScope-DexGaugeDataset-6366f1)](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)
 [![License: Apache-2.0](https://img.shields.io/badge/Code%20License-Apache%202.0-blue.svg)](LICENSE)
 [![Docs: CC-BY-4.0](https://img.shields.io/badge/Docs%20License-CC--BY--4.0-lightgrey.svg)](docs/LICENSE.md)
 
@@ -25,7 +25,7 @@
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
 - **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0` (`:latest`)
 - **Public RL Train VecEnv (`S1`, 64-Env GPU MJWarp, `28.57 / 100 / 200 Hz`, Hidden Eval Isolated)**: [envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)
-- **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: [Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+- **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: [Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)
 - **Public Simulation & VBD Tactile Assets (OpenUSD Robots/Parts + 10-Finger VBD Elastomer Mesh)**: [Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena Plugin (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
 - **中文参赛与协议文档**: [Dex System 0 高频赛道规格](docs/dex-system0-track.zh-CN.md) · [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
 
@@ -154,8 +154,8 @@ huggingface-cli download --repo-type dataset luban-arena/vtla-bench-assets --loc
 
 # Option B: ModelScope CLI (China Mirror — L20 31.85 GiB & O6 21.87 GiB Datasets)
 pip install -U modelscope
-modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
-modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local_dir ./vtla_data_o6
+modelscope download --dataset luban-arena/DexGaugeDataset --exclude "o6/*" --local_dir ./vtla_data
+modelscope download --dataset luban-arena/DexGaugeDataset --include "o6/*" --local_dir ./vtla_data_o6
 
 # Unzip S1–S7 archives into ./vtla_data/<task_slug>/ (and ./vtla_data_o6/o6/<task_slug>/), then verify:
 python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46

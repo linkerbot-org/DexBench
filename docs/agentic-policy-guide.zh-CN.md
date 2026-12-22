@@ -321,7 +321,7 @@ vtla-policy-check my-agentic-vtla:v1 \
 ### Step 2：下载官方训练数据、公开仿真资产与本地闭环评测镜像
 全量 7 任务双构型轨迹（`S1–S7`，L20 350 集 `31.85 GiB` + O6 350 集 `21.87 GiB`，共 700 集）、公开 OpenUSD / VBD 触觉仿真资产（机器人 USD、10 指四面体弹性体网格 `l20_vbd_10fingers_medium.npz` 与桌面道具 USD）以及本地 S1–S7 闭环仿真评测镜像均已公开发布：
 - **训练数据集（Hugging Face）**：[https://huggingface.co/datasets/luban-arena/vtla-bench-dataset](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
-- **训练数据集（ModelScope 镜像）**：[https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+- **训练数据集（ModelScope 镜像）**：[https://modelscope.cn/datasets/luban-arena/DexGaugeDataset](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)
 - **公开仿真与 VBD 触觉资产（Hugging Face）**：[https://huggingface.co/datasets/luban-arena/vtla-bench-assets](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
 - **本地闭环评测镜像（GHCR，免登录）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0`（运行 `-m vtla_s1_s7_eval.local_eval --policy-url ws://127.0.0.1:8000 --embodiment ar508_l20_bimanual.v1 --tasks all --episodes 5 --out /out`，支持公开开发种子本地调优）
 
@@ -334,8 +334,8 @@ huggingface-cli download --repo-type dataset luban-arena/vtla-bench-assets --loc
 
 # 方式 B：国内镜像通过 ModelScope 下载数据集
 pip install -U modelscope
-modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local_dir ./vtla_data
-modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local_dir ./vtla_data_o6
+modelscope download --dataset luban-arena/DexGaugeDataset --exclude "o6/*" --local_dir ./vtla_data
+modelscope download --dataset luban-arena/DexGaugeDataset --include "o6/*" --local_dir ./vtla_data_o6
 ```
 
 ### Step 3：推送 Harbor 并提交打榜

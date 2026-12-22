@@ -8,7 +8,7 @@
 [![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.4.0-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
 [![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
 [![HF Assets](https://img.shields.io/badge/%F0%9F%A4%97%20Assets-vtla--bench--assets-d97706)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets)
-[![ModelScope](https://img.shields.io/badge/ModelScope-vtla--bench--dataset-6366f1)](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+[![ModelScope](https://img.shields.io/badge/ModelScope-DexGaugeDataset-6366f1)](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)
 [![License: Apache-2.0](https://img.shields.io/badge/Code%20License-Apache%202.0-blue.svg)](LICENSE)
 [![Docs: CC-BY-4.0](https://img.shields.io/badge/Docs%20License-CC--BY--4.0-lightgrey.svg)](docs/LICENSE.md)
 
@@ -25,7 +25,7 @@
 - **在线盲测竞技场与实时榜单**：https://bench.luban.tech
 - **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0`（`:latest`）
 - **公开并行 RL 训练环境（`S1`，64-Env GPU MJWarp，支持 `28.57 / 100 / 200 Hz`，隐藏评测分布严格隔离）**：[envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)
-- **官方训练数据集（L20 46-DoF 与 O6 26-DoF，350 + 350 条演示，S1–S7）**：[Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope（国内镜像）](https://modelscope.cn/datasets/luban-arena/vtla-bench-dataset)
+- **官方训练数据集（L20 46-DoF 与 O6 26-DoF，350 + 350 条演示，S1–S7）**：[Hugging Face](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset) · [ModelScope（国内镜像）](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)
 - **公开仿真与 VBD 触觉资产（OpenUSD 机器人/道具 + 10 指 VBD 弹性体网格）**：[Hugging Face (`vtla-bench-assets`)](https://huggingface.co/datasets/luban-arena/vtla-bench-assets) · [Isaac Lab-Arena 插件 (`vtla-bench-arena`)](https://github.com/luban-arena/vtla-bench-arena)
 - **中文参赛与协议文档**：[Dex System 0 高频赛道规格](docs/dex-system0-track.zh-CN.md) · [快速上手与提交流程](docs/quickstart.zh-CN.md) · [技术规格与计分规则](docs/spec.zh-CN.md) · [Agent API 联网打榜指南](docs/agent-api-guide.zh-CN.md) · [Agentic 策略接入指南](docs/agentic-policy-guide.zh-CN.md)
 
@@ -154,8 +154,8 @@ huggingface-cli download --repo-type dataset luban-arena/vtla-bench-assets --loc
 
 # 方式 B：通过 ModelScope CLI 下载（国内镜像 — L20 31.85 GiB 与 O6 21.87 GiB 数据集）
 pip install -U modelscope
-modelscope download --dataset luban-arena/vtla-bench-dataset --exclude "o6/*" --local-dir ./vtla_data
-modelscope download --dataset luban-arena/vtla-bench-dataset --include "o6/*" --local-dir ./vtla_data_o6
+modelscope download --dataset luban-arena/DexGaugeDataset --exclude "o6/*" --local-dir ./vtla_data
+modelscope download --dataset luban-arena/DexGaugeDataset --include "o6/*" --local-dir ./vtla_data_o6
 
 # 将 S1–S7 压缩包解压到 ./vtla_data/<task_slug>/（及 ./vtla_data_o6/o6/<task_slug>/）后执行完整性校验：
 python3 scripts/verify_dataset.py --data-root ./vtla_data --expected-dof 46
