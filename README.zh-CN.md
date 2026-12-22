@@ -1,6 +1,6 @@
-# LinkerBot DexBench（原 VTLA-Bench · Luban Arena）
+# LinkerBot DexGauge（原 VTLA-Bench · Luban Arena）
 
-> **定位升级（`v1.1`）**：原 *VTLA-Bench* 正式更名为 **LinkerBot DexBench**，统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.4.0` 镜像与全部历史榜单数据。
+> **定位升级（`v1.1`）**：原 *VTLA-Bench* 正式更名为 **LinkerBot DexGauge**，统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.4.0` 镜像与全部历史榜单数据。
 > **边界说明**：本基准专攻 **桌面双臂/单臂 + 多指灵巧手（LinkerHand L20 / O6）接触与操作**，不包含移动底盘或双足全身平衡。新增 **100 / 200 Hz 去视觉高频赛道（`--track s0 --control-hz 200`）** 见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)。
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
@@ -20,7 +20,7 @@
   <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench 七场景灵巧操作评测套件（S1–S7）" width="100%">
 </p>
 
-**LinkerBot DexBench（原 VTLA-Bench · Luban Arena / 鲁班擂台）** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
+**LinkerBot DexGauge（原 VTLA-Bench · Luban Arena / 鲁班擂台）** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
 
 - **在线盲测竞技场与实时榜单**：https://bench.luban.tech
 - **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0`（`:latest`）
@@ -120,7 +120,7 @@
 │   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
 │   ├── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
 │   ├── rua/                   # O6 混合 RUA（离线/联网）与零 GPU 纯直接 RUA 参考控制器
-│   └── rua_rl/                # 模块化 RUA + RL（离线 S1+S0·RL / 联网 S2+S1+S0·RL）S1–S7 路由与接触技能
+│   └── rua_rl/                # 模块化 RUA + RL 控制器（含 O6 26-DoF 离线/联网与 L20 46-DoF l20/ 实现）
 ├── scripts/                   # 数据集校验、阶段切分、JPEG 预缓存与触觉扰动代理
 │   ├── verify_dataset.py
 │   ├── generate_stages_json.py
@@ -207,7 +207,7 @@ docker run --rm --gpus all --network host \
 ### 5. 训练官方基线、运行 RUA / RUA+RL 参考控制器或提交 Agent API 打榜
 - 官方 `ACT`、`Diffusion Policy` 与 `SmolVLA`（`Touch` vs. `Vision` 3×2 基线矩阵）完整训练与推理打包命令见 [baselines/README.md](baselines/README.md)。
 - 榜单前排 O6 **Robot-Use Agent（RUA）** 参考实现（含离线 `hybrid-rua-no-llm`、联网 `hybrid-rua-gemini4neon` 与零 GPU `pure-rua-direct-gemini4neon`）见 [baselines/rua/README.md](baselines/rua/README.md)。
-- 榜单榜首模块化 **RUA + RL** 参考实现（含联网 `rua-rl-online-gemini4neon` 与离线 `rua-rl-offline`）见 [baselines/rua_rl/README.md](baselines/rua_rl/README.md)。
+- 榜单榜首模块化 **RUA + RL** 参考实现（含 O6 联网 `rua-rl-online-gemini4neon`、离线 `rua-rl-offline` 以及 46-DoF L20 离线版 `l20/`）见 [baselines/rua_rl/README.md](baselines/rua_rl/README.md)。
 - 外部 VLM / LLM / Agent API 联网打榜指南（需在 Dockerfile 显式声明 `LABEL org.evolabs.vtla.network="internet"`）见 [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md)。
 
 ### 6. 配对触觉遮蔽（`TRI`）与 7 通道扰动代理
@@ -222,7 +222,7 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ## 引用方式
 
-如果 LinkerBot DexBench（VTLA-Bench）或官方基线对你的研究有所帮助，欢迎引用：
+如果 LinkerBot DexGauge（VTLA-Bench）或官方基线对你的研究有所帮助，欢迎引用：
 
 ```bibtex
 @misc{vtlabench2026evolabs,

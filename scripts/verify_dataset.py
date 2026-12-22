@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Verify a local VTLA-Bench dataset directory (L20 46-DoF or O6 26-DoF).
+"""Verify a local VTLA-Bench dataset directory (L20 46-DoF, O6 26-DoF, or O30 54-DoF).
 
 Usage:
     python3 scripts/verify_dataset.py --data-root ./vtla_data
     python3 scripts/verify_dataset.py --data-root ./vtla_o6_data --expected-dof 26 --from-index
+    python3 scripts/verify_dataset.py --data-root ./vtla_o30_data --expected-dof 54 --from-index
 """
 from __future__ import annotations
 
@@ -30,11 +31,13 @@ VALID_TACTILE_BY_DOF: dict[int, tuple[tuple[int, ...], ...]] = {
     13: ((5, 10, 4),),
     26: ((5, 10, 4), (2, 5, 10, 4)),
     46: ((5, 12, 6), (2, 5, 12, 6)),
+    54: ((5, 10, 7), (2, 5, 10, 7)),
 }
 EMBODIMENT_DOFS: dict[str, int] = {
     "ar508_o6_right.v1": 13,
     "ar508_o6_bimanual.v1": 26,
     "ar508_l20_bimanual.v1": 46,
+    "ar508_o30_bimanual.v1": 54,
 }
 
 
@@ -88,7 +91,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--from-index", action="store_true", help="Derive target tasks from index.json.")
     ap.add_argument("--min-episodes", type=int, default=50, help="Minimum episodes per task.")
     ap.add_argument("--allow-partial", action="store_true", help="Warn instead of fail when < min-episodes (still fails at 0).")
-    ap.add_argument("--expected-dof", type=int, default=0, help="Expected state/action DoF (13/26 for O6, 46 for L20, 0=auto).")
+    ap.add_argument("--expected-dof", type=int, default=0, help="Expected state/action DoF (13/26 for O6, 46 for L20, 54 for O30, 0=auto).")
     ap.add_argument("--check-videos", action="store_true", help="Verify all 3 camera MP4 files exist and are non-empty.")
     args = ap.parse_args(argv)
 
@@ -96,9 +99,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not root.is_dir():
         print(f"[FAIL] Dataset directory not found: {root}")
         return 1
-    if not any((root / t).is_dir() for t in EXPECTED_TASKS) and (root / "o6").is_dir():
-        root = root / "o6"
-        print(f"[INFO] Auto-selected O6 cohort subdirectory: {root}")
+    if not any((root / t).is_dir() for t in EXPECTED_TASKS):
+        for cohort in ("o30", "o6"):
+            if (root / cohort).is_dir():
+                root = root / cohort
+                print(f"[INFO] Auto-selected {cohort.upper()} cohort subdirectory: {root}")
+                break
 
     index_path = root / "index.json"
     idx_doc: dict[str, Any] | None = None

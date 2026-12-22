@@ -11,7 +11,7 @@ This directory contains the full training and Luban Arena inference server code 
 | **SmolVLA-Touch** | SmolVLM2-500M + Tactile Encoder + Flow Matching Action Expert | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `deep_expert` (33-site 16-layer Action-Expert adaLN FiLM), `expert`, `token`, or `concat` |
 | **SmolVLA-Vision** | SmolVLM2-500M + Flow Matching | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
 
-> **Looking for the Robot-Use Agent (`RUA` & `RUA + RL`) reference controllers?** See **[baselines/rua/README.md](rua/README.md)** for `hybrid-rua-no-llm` (`Offline`), `hybrid-rua-gemini4neon` (`Online / API`), and 0-GPU `pure-rua-direct-gemini4neon` (`Online / API`), and **[baselines/rua_rl/README.md](rua_rl/README.md)** for the leaderboard-leading modular **`rua-rl-online-gemini4neon`** (`S2+S1+S0 · RL`) and **`rua-rl-offline`** (`S1+S0 · RL`) controllers on `ar508_o6_bimanual.v1`.
+> **Looking for the Robot-Use Agent (`RUA` & `RUA + RL`) reference controllers?** See **[baselines/rua/README.md](rua/README.md)** for `hybrid-rua-no-llm` (`Offline`), `hybrid-rua-gemini4neon` (`Online / API`), and 0-GPU `pure-rua-direct-gemini4neon` (`Online / API`), and **[baselines/rua_rl/README.md](rua_rl/README.md)** for the modular **`RUA + RL`** controllers across both **`ar508_o6_bimanual.v1`** (`rua-rl-online-gemini4neon` & `rua-rl-offline`) and **`ar508_l20_bimanual.v1`** (`l20/`).
 
 ---
 

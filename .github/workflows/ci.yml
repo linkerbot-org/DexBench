@@ -60,6 +60,13 @@ jobs:
             baselines/rua_rl/s5_vis.py \
             baselines/rua_rl/s6_vis.py \
             baselines/rua_rl/s6_controller.py \
+            baselines/rua_rl/l20/l20_common.py \
+            baselines/rua_rl/l20/l20_kinematics.py \
+            baselines/rua_rl/l20/l20_ppo_model.py \
+            baselines/rua_rl/l20/l20_s1_vis.py \
+            baselines/rua_rl/l20/l20_s6_skill.py \
+            baselines/rua_rl/l20/l20_s7_skill.py \
+            baselines/rua_rl/l20/l20_server.py \
             scripts/verify_dataset.py \
             scripts/generate_stages_json.py \
             scripts/build_jpeg_cache.py \

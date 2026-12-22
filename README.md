@@ -1,6 +1,6 @@
-# LinkerBot DexBench (formerly VTLA-Bench · Luban Arena)
+# LinkerBot DexGauge (formerly VTLA-Bench · Luban Arena)
 
-> **Positioning Upgrade (`v1.1`)**: Formerly branded *VTLA-Bench*, **LinkerBot DexBench** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.4.0`, and all historical leaderboard scores.
+> **Positioning Upgrade (`v1.1`)**: Formerly branded *VTLA-Bench*, **LinkerBot DexGauge** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.4.0`, and all historical leaderboard scores.
 > **Scope Note**: Tabletop bimanual/single-arm dexterous contact layer (**LinkerHand L20 / O6**), not bipedal whole-body locomotion. See [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md) for the **100 / 200 Hz camera-free Dex System 0 track** (`--track s0 --control-hz 200`).
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
@@ -20,7 +20,7 @@
   <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench Seven-Scene Manipulation Suite (S1–S7)" width="100%">
 </p>
 
-**LinkerBot DexBench** (formerly *VTLA-Bench · Luban Arena*) is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
+**LinkerBot DexGauge** (formerly *VTLA-Bench · Luban Arena*) is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
 - **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0` (`:latest`)
@@ -120,7 +120,7 @@ On `s1_grasp_slip_recovery` (AR5-08 + O6, unmodified `seven-scene-0.3.2`, zero p
 │   ├── diffusion/             # train_diffusion_policy.py, diffusion_policy_server.py, Dockerfile.diffusion
 │   ├── smolvla/               # train_smolvla_touch.py, smolvla_policy_server.py, Dockerfile.smolvla
 │   ├── rua/                   # Hybrid RUA (Offline/Online) & 0-GPU Pure Direct RUA reference controllers
-│   └── rua_rl/                # Modular RUA + RL (Offline S1+S0·RL & Online S2+S1+S0·RL) S1–S7 router & skills
+│   └── rua_rl/                # Modular RUA + RL S1–S7 controllers for O6 (26-DoF) and L20 (46-DoF, l20/)
 ├── scripts/                   # Dataset verification, stage segmentation, JPEG cache & tactile proxy
 │   ├── verify_dataset.py
 │   ├── generate_stages_json.py
@@ -205,7 +205,7 @@ docker run --rm --gpus all --network host \
 - **Anti-leakage guarantee**: local runs use public development seeds (`--seed-base 20261`, tagged `local_dev_eval`); official hidden leaderboard seeds remain strictly isolated on https://bench.luban.tech.
 
 ### 5. Train & Submit an Official Baseline, RUA / RUA+RL Controller, or Agent API Policy
-See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, [baselines/rua/README.md](baselines/rua/README.md) for the O6 **Robot-Use Agent (RUA)** controllers (`hybrid-rua-no-llm`, `hybrid-rua-gemini4neon`, and 0-GPU `pure-rua-direct-gemini4neon`), [baselines/rua_rl/README.md](baselines/rua_rl/README.md) for the leaderboard-leading modular **RUA + RL** controllers (`rua-rl-online-gemini4neon` and `rua-rl-offline`), and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API` via explicit `LABEL org.evolabs.vtla.network="internet"`) to https://bench.luban.tech.
+See [baselines/README.md](baselines/README.md) for `ACT`, `Diffusion Policy`, and `SmolVLA` (`Touch` vs. `Vision` 3×2 matrix) training commands, [baselines/rua/README.md](baselines/rua/README.md) for the O6 **Robot-Use Agent (RUA)** controllers (`hybrid-rua-no-llm`, `hybrid-rua-gemini4neon`, and 0-GPU `pure-rua-direct-gemini4neon`), [baselines/rua_rl/README.md](baselines/rua_rl/README.md) for the modular **RUA + RL** controllers (O6 `rua-rl-online-gemini4neon` / `rua-rl-offline` and 46-DoF L20 `l20/`), and [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) for submitting external VLM/Agent API adapters (`Online / API` via explicit `LABEL org.evolabs.vtla.network="internet"`) to https://bench.luban.tech.
 
 ### 6. Paired Tactile Masking (`TRI`) & Perturbation Proxy
 Use `scripts/tactile_perturb_proxy.py` to interpose zero-masking (`--mode masked`), 7-channel `L1`/`L2` tactile degradations (`noise`, `gain`, `bias`, `failure`, `delay`, `dropout`, `deadband`), or OOD shifts transparently on any `evolabs.vtla.policy.v1` WebSocket policy server:
@@ -219,7 +219,7 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ## Citation
 
-If you find LinkerBot DexBench (VTLA-Bench) or its baselines useful in your research, please cite:
+If you find LinkerBot DexGauge (VTLA-Bench) or its baselines useful in your research, please cite:
 
 ```bibtex
 @misc{vtlabench2026evolabs,

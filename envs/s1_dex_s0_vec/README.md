@@ -1,6 +1,6 @@
 # S1 Public Train VecEnv (64-Env GPU MJWarp · Dex System 0 RL)
 
-Public, sanitized **GPU-vectorized MJWarp training environment** for **LinkerBot DexBench** task **`s1_grasp_slip_recovery`** (`AR5-08 + LinkerHand O6`, `ar508_o6_bimanual.v1`), supporting **native `200 Hz` (`decimation=10`), `100 Hz` (`decimation=20`), and `28.57 Hz` (`decimation=70`)** Residual PPO / tactile RL training inside the public simulator image `ghcr.io/luban-arena/vtla-sim:v1.4.0`.
+Public, sanitized **GPU-vectorized MJWarp training environment** for **LinkerBot DexGauge** task **`s1_grasp_slip_recovery`** (`AR5-08 + LinkerHand O6`, `ar508_o6_bimanual.v1`), supporting **native `200 Hz` (`decimation=10`), `100 Hz` (`decimation=20`), and `28.57 Hz` (`decimation=70`)** Residual PPO / tactile RL training inside the public simulator image `ghcr.io/luban-arena/vtla-sim:v1.4.0`.
 
 > **English & 中文说明**：开放的是**并行训练环境（Train VecEnv）与公开训练种子范围 `[1, 19999]`**；公开开发集（`20261–20265`）、研究留出集（`30001+`）及**月度隐藏评测集（HMAC 锁定、含未见种子与分布外物理扰动）**严格隔离、绝不进入训练。
 
