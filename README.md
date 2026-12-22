@@ -225,7 +225,7 @@ If you find LinkerBot DexGauge or its baselines useful in your research, please 
 
 ```bibtex
 @misc{dexgauge2026evolabs,
-  title        = {DexGauge: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
+  title        = {DexGauge: Benchmarking Dexterous Manipulation Beyond Task Success},
   author       = {Shi, Langyong and Wang, Pengfei and Hu, Xiaoxiao and Zhang, Runru and Pi, Chengjin and Zhao, Yulong and Gao, Shuo and Li, Wenli and Hou, Zhengxu and Liao, Lingfei and Zhu, Qiangang and Cheng, Wei and Dong, Chaojie and Huang, Yongchao and Gao, Chunle and He, Yi and Li, Yuhang and Wei, Tongyu},
   year         = {2026},
   howpublished = {\url{https://bench.luban.tech}},
