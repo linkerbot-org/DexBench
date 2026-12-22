@@ -17,7 +17,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://bench.luban.tech"
-Repository = "https://github.com/luban-arena/vtla-bench"
+Repository = "https://github.com/linkerbot-org/DexGauge"
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

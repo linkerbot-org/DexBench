@@ -1,6 +1,6 @@
-# VTLA-Bench Official Baselines (3×2 Vision vs. Touch Matrix)
+# LinkerBot DexGauge Official Baselines (3×2 Vision vs. Touch Matrix)
 
-This directory contains the full training and Luban Arena inference server code for all six official baseline policies evaluated strictly on the **public 350-episode VTLA-Bench dataset** (tasks `S1–S7`, 50 demos/task). Both **46-DoF `ar508_l20_bimanual.v1`** (`5×12×6` tactile) and **26-DoF `ar508_o6_bimanual.v1`** (`5×10×4` tactile, automatically center-padded to `12×6`) datasets and checkpoints are detected automatically from `traj.npz` / checkpoint `stats`:
+This directory contains the full training and Luban Arena inference server code for all six official baseline policies evaluated strictly on the **public 350-episode DexGauge dataset** (tasks `S1–S7`, 50 demos/task). Both **46-DoF `ar508_l20_bimanual.v1`** (`5×12×6` tactile) and **26-DoF `ar508_o6_bimanual.v1`** (`5×10×4` tactile, automatically center-padded to `12×6`) datasets and checkpoints are detected automatically from `traj.npz` / checkpoint `stats`:
 
 | Baseline | Architecture | Modalities | Tactile Fusion Modes |
 |---|---|---|---|

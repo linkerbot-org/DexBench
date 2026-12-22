@@ -1,4 +1,4 @@
-# VTLA-Bench Robot-Use Agent (RUA) Reference Controllers (`ar508_o6_bimanual.v1`)
+# LinkerBot DexGauge Robot-Use Agent (RUA) Reference Controllers (`ar508_o6_bimanual.v1`)
 
 This directory provides the complete open-source reference code for the three O6 (`26-DoF`) **Robot-Use Agent (RUA)** submissions evaluated on the live `l20-bimanual-v1.1-hidden@2026-12` (`seven-scene-0.3.2`) leaderboard at [bench.luban.tech](https://bench.luban.tech):
 

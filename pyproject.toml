@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vtla-bench"
 version = "0.3.1"
-description = "VTLA-Bench: Bimanual Dexterous Visuo-Tactile-Language-Action Manipulation Benchmark (ROKAE AR5-08 + LinkerHand L20)"
+description = "LinkerBot DexGauge: Bimanual Dexterous Visuo-Tactile-Language-Action Manipulation Benchmark (ROKAE AR5-08 + LinkerHand L20/O6)"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"

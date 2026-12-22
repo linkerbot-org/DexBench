@@ -3,7 +3,7 @@
 > **Suite Positioning (`v1.1`)**: **LinkerBot DexGauge** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.4.0`, and all historical leaderboard scores.
 > **Scope Note**: Tabletop bimanual/single-arm dexterous contact layer (**LinkerHand L20 / O6**), not bipedal whole-body locomotion. See [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md) for the **100 / 200 Hz camera-free Dex System 0 track** (`--track s0 --control-hz 200`).
 
-[![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
+[![CI](https://github.com/linkerbot-org/DexGauge/actions/workflows/ci.yml/badge.svg)](https://github.com/linkerbot-org/DexGauge/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
 [![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.4.0-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
 [![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench Seven-Scene Manipulation Suite (S1–S7)" width="100%">
+  <img src="assets/vtla_bench_7scenes.jpg" alt="LinkerBot DexGauge Seven-Scene Manipulation Suite (S1–S7)" width="100%">
 </p>
 
 **LinkerBot DexGauge** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
@@ -219,17 +219,17 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ## Citation
 
-If you find LinkerBot DexGauge (VTLA-Bench) or its baselines useful in your research, please cite:
+If you find LinkerBot DexGauge or its baselines useful in your research, please cite:
 
 **Authors:** Langyong Shi, Pengfei Wang, Xiaoxiao Hu, Runru Zhang, Chengjin Pi, Yulong Zhao, Shuo Gao, Wenli Li, Zhengxu Hou, Lingfei Liao, Qiangang Zhu, Wei Cheng, Chaojie Dong, Yongchao Huang, Chunle Gao, Yi He, Yuhang Li, Tongyu Wei
 
 ```bibtex
-@misc{vtlabench2026evolabs,
-  title        = {VTLA-Bench: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
+@misc{dexgauge2026evolabs,
+  title        = {DexGauge: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
   author       = {Shi, Langyong and Wang, Pengfei and Hu, Xiaoxiao and Zhang, Runru and Pi, Chengjin and Zhao, Yulong and Gao, Shuo and Li, Wenli and Hou, Zhengxu and Liao, Lingfei and Zhu, Qiangang and Cheng, Wei and Dong, Chaojie and Huang, Yongchao and Gao, Chunle and He, Yi and Li, Yuhang and Wei, Tongyu},
   year         = {2026},
   howpublished = {\url{https://bench.luban.tech}},
-  note         = {GitHub: \url{https://github.com/luban-arena/vtla-bench}}
+  note         = {GitHub: \url{https://github.com/linkerbot-org/DexGauge}}
 }
 ```
 

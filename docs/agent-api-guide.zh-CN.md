@@ -1,4 +1,4 @@
-# VTLA-Bench / Luban Arena — Agent API 联网打榜指南
+# LinkerBot DexGauge — Agent API 联网打榜指南
 
 本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
 

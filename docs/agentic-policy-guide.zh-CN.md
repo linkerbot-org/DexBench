@@ -1,6 +1,6 @@
-# VTLA-Bench（Luban Arena）Agentic 策略接入与打榜指南
+# LinkerBot DexGauge Agentic 策略接入与打榜指南
 
-本文档面向希望将 **Agentic 策略**（如分层 VLM/LLM 规划 + 底层技能原语、快慢双系统 System 2 / System 1、工具调用型策略、状态机与触觉闭环控制器等）接入 **VTLA-Bench · Luban Arena**（[https://bench.luban.tech](https://bench.luban.tech)）参与自动化沙箱评测与公开打榜的开发者。
+本文档面向希望将 **Agentic 策略**（如分层 VLM/LLM 规划 + 底层技能原语、快慢双系统 System 2 / System 1、工具调用型策略、状态机与触觉闭环控制器等）接入 **LinkerBot DexGauge**（[https://bench.luban.tech](https://bench.luban.tech)）参与自动化沙箱评测与公开打榜的开发者。
 
 ---
 
@@ -8,7 +8,7 @@
 
 **可以，且与端到端 VLA 完全平权打榜。**
 
-VTLA-Bench 评测沙箱对参赛容器内部架构完全黑盒，不限定算法范式——只要容器对外实现统一的 **`evolabs.vtla.policy.v1`**（WebSocket + MessagePack）推理协议，即可进入正式隐藏集评测并计入榜单。
+DexGauge 评测沙箱对参赛容器内部架构完全黑盒，不限定算法范式——只要容器对外实现统一的 **`evolabs.vtla.policy.v1`**（WebSocket + MessagePack）推理协议，即可进入正式隐藏集评测并计入榜单。
 
 ### 两种合规运行模式：本地全离线沙箱 vs. 受控公网 Agent API（`Online / API`）
 
@@ -64,7 +64,7 @@ WebSocket 观测帧 (prompt, state, images, tactile 5×12×6, vtla.episode_id, v
                        MessagePack 响应: {"actions": float32[H, D], "info": {...}}
 ```
 
-### 为什么这种架构在 VTLA-Bench 上特别有优势？
+### 为什么这种架构在 DexGauge 上特别有优势？
 1. **规避视觉盲区与反捷径惩罚**：
    - `S3`（黑屏盲插）在遮挡阶段相机输出全黑；`S7`（盲抓软球）禁止碰前提前闭合手指（`closed_before_touch`）；`S6`（柔性叠杯）禁止捏扁纸杯（`cup_crushed`）。
    - Agent 的事件检测器可直接读取 `observation.tactile.left` / `observation.tactile.right`（`uint8`，L20 为 `(5, 12, 6)`，O6 为 `(5, 10, 4)`，5 指分别为 `Thumb / Index / Middle / Ring / Little`），在触觉非零接触触发后再切换至抓取/插入/柔顺力控技能。
@@ -109,7 +109,7 @@ WebSocket 观测帧 (prompt, state, images, tactile 5×12×6, vtla.episode_id, v
 以下示例可直接复用 `vtla_policy_check.codec`，展示如何在协议约束内实现「慢思考规划器 + 快执行技能机 + 按 Episode 自动重置状态」：
 
 ```python
-"""VTLA-Bench Agentic 策略服务端最小可运行骨架（evolabs.vtla.policy.v1）。"""
+"""DexGauge Agentic 策略服务端最小可运行骨架（evolabs.vtla.policy.v1）。"""
 from __future__ import annotations
 
 import os
@@ -246,7 +246,7 @@ def serve_agentic_policy() -> None:
             }))
 
     with serve(handler, host, port, compression=None, max_size=64 * 1024 * 1024) as server:
-        print(f"Agentic VTLA policy listening on {host}:{port} ({contract_id})", flush=True)
+        print(f"Agentic DexGauge policy listening on {host}:{port} ({contract_id})", flush=True)
         server.serve_forever()
 
 

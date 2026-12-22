@@ -3,7 +3,7 @@
 > **赛道定位（`v1.1`）**：**LinkerBot DexGauge** 统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.4.0` 镜像与全部历史榜单数据。
 > **边界说明**：本基准专攻 **桌面双臂/单臂 + 多指灵巧手（LinkerHand L20 / O6）接触与操作**，不包含移动底盘或双足全身平衡。新增 **100 / 200 Hz 去视觉高频赛道（`--track s0 --control-hz 200`）** 见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)。
 
-[![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
+[![CI](https://github.com/linkerbot-org/DexGauge/actions/workflows/ci.yml/badge.svg)](https://github.com/linkerbot-org/DexGauge/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
 [![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.4.0-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
 [![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vtla--bench--dataset-f59e0b)](https://huggingface.co/datasets/luban-arena/vtla-bench-dataset)
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench 七场景灵巧操作评测套件（S1–S7）" width="100%">
+  <img src="assets/vtla_bench_7scenes.jpg" alt="LinkerBot DexGauge 七场景灵巧操作评测套件（S1–S7）" width="100%">
 </p>
 
 **LinkerBot DexGauge** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
@@ -222,17 +222,17 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ## 引用方式
 
-如果 LinkerBot DexGauge（VTLA-Bench）或官方基线对你的研究有所帮助，欢迎引用：
+如果 LinkerBot DexGauge 或官方基线对你的研究有所帮助，欢迎引用：
 
 **作者：** 石浪涌、王鹏飞、胡潇潇、章润如、皮程锦、赵雨龙、高硕、李文礼、侯政旭、廖凌飞、朱前岗、程伟、董超杰、黄永超、高春乐、何祎、李宇航、魏桐雨
 
 ```bibtex
-@misc{vtlabench2026evolabs,
-  title        = {VTLA-Bench: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
+@misc{dexgauge2026evolabs,
+  title        = {DexGauge: A Bimanual Dexterous Manipulation Benchmark with Piezoresistive Tactile Sensing},
   author       = {Shi, Langyong and Wang, Pengfei and Hu, Xiaoxiao and Zhang, Runru and Pi, Chengjin and Zhao, Yulong and Gao, Shuo and Li, Wenli and Hou, Zhengxu and Liao, Lingfei and Zhu, Qiangang and Cheng, Wei and Dong, Chaojie and Huang, Yongchao and Gao, Chunle and He, Yi and Li, Yuhang and Wei, Tongyu},
   year         = {2026},
   howpublished = {\url{https://bench.luban.tech}},
-  note         = {GitHub: \url{https://github.com/luban-arena/vtla-bench}}
+  note         = {GitHub: \url{https://github.com/linkerbot-org/DexGauge}}
 }
 ```
 
