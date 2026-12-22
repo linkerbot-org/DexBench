@@ -1,6 +1,6 @@
-# LinkerBot DexGauge (formerly VTLA-Bench · Luban Arena)
+# LinkerBot DexGauge
 
-> **Positioning Upgrade (`v1.1`)**: Formerly branded *VTLA-Bench*, **LinkerBot DexGauge** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.4.0`, and all historical leaderboard scores.
+> **Suite Positioning (`v1.1`)**: **LinkerBot DexGauge** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.4.0`, and all historical leaderboard scores.
 > **Scope Note**: Tabletop bimanual/single-arm dexterous contact layer (**LinkerHand L20 / O6**), not bipedal whole-body locomotion. See [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md) for the **100 / 200 Hz camera-free Dex System 0 track** (`--track s0 --control-hz 200`).
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
@@ -20,7 +20,7 @@
   <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench Seven-Scene Manipulation Suite (S1–S7)" width="100%">
 </p>
 
-**LinkerBot DexGauge** (formerly *VTLA-Bench · Luban Arena*) is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
+**LinkerBot DexGauge** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
 - **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0` (`:latest`)

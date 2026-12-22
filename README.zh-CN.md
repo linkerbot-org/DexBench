@@ -1,6 +1,6 @@
-# LinkerBot DexGauge（原 VTLA-Bench · Luban Arena）
+# LinkerBot DexGauge
 
-> **定位升级（`v1.1`）**：原 *VTLA-Bench* 正式更名为 **LinkerBot DexGauge**，统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.4.0` 镜像与全部历史榜单数据。
+> **赛道定位（`v1.1`）**：**LinkerBot DexGauge** 统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.4.0` 镜像与全部历史榜单数据。
 > **边界说明**：本基准专攻 **桌面双臂/单臂 + 多指灵巧手（LinkerHand L20 / O6）接触与操作**，不包含移动底盘或双足全身平衡。新增 **100 / 200 Hz 去视觉高频赛道（`--track s0 --control-hz 200`）** 见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)。
 
 [![CI](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/luban-arena/vtla-bench/actions/workflows/ci.yml)
@@ -20,7 +20,7 @@
   <img src="assets/vtla_bench_7scenes.jpg" alt="VTLA-Bench 七场景灵巧操作评测套件（S1–S7）" width="100%">
 </p>
 
-**LinkerBot DexGauge（原 VTLA-Bench · Luban Arena / 鲁班擂台）** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
+**LinkerBot DexGauge** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
 
 - **在线盲测竞技场与实时榜单**：https://bench.luban.tech
 - **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0`（`:latest`）

@@ -1,6 +1,6 @@
 # Dex System 0 高频触觉反射赛道规格说明（v1.1 轻改造）
 
-**LinkerBot DexGauge**（原名 VTLA-Bench，完整兼容既有 `evolabs.vtla.policy.v1` 协议、镜像与历史榜单）。本文说明其下的 **Dex System 0 高频触觉反射子赛道**。
+**LinkerBot DexGauge**（完整兼容既有 `evolabs.vtla.policy.v1` 协议、镜像与历史榜单）。本文说明其下的 **Dex System 0 高频触觉反射子赛道**。
 
 本文说明 **S2 / S1 / Dex System 0** 三层评测定位、新增的 **100 / 200 Hz 去视觉高频赛道** 使用方式，以及当前版本（`v1.1`）的技术边界与演进路线。
 
