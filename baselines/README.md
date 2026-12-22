@@ -1,6 +1,21 @@
-# LinkerBot DexGauge Official Baselines (3×2 Vision vs. Touch Matrix)
+# LinkerBot DexGauge Official Baselines & Reference Controllers
 
-This directory contains the full training and Luban Arena inference server code for all six official baseline policies evaluated strictly on the **public 350-episode DexGauge dataset** (tasks `S1–S7`, 50 demos/task). Both **46-DoF `ar508_l20_bimanual.v1`** (`5×12×6` tactile) and **26-DoF `ar508_o6_bimanual.v1`** (`5×10×4` tactile, automatically center-padded to `12×6`) datasets and checkpoints are detected automatically from `traj.npz` / checkpoint `stats`:
+This directory contains the complete training and `evolabs.vtla.policy.v1` inference server code for **LinkerBot DexGauge** across all three architectural tiers (**S1** visuomotor imitation, **S2 / Hybrid RUA** skill agents, and **RUA + RL** residual tactile control) on both **LinkerHand L20 (`ar508_l20_bimanual.v1`, 46-DoF, `5×12×6` tactile)** and **LinkerHand O6 (`ar508_o6_bimanual.v1`, 26-DoF, `5×10×4` tactile)**.
+
+## Directory & Architecture Overview
+
+| Directory | Reference Controllers | Arch Layer | Adaptation | Network Mode | Embodiments | Docs |
+|---|---|---|---|---|---|---|
+| [`act/`](act/) | `ACT-Touch` / `ACT-Vision` | `S1 · 28.6Hz` | `finetuned` | `Offline` | `L20 (46-DoF)`, `O6 (26-DoF)` | Below (§1–§3) |
+| [`diffusion/`](diffusion/) | `DiffPol-Touch` / `DiffPol-Vision` | `S1 · 28.6Hz` | `finetuned` | `Offline` | `L20 (46-DoF)`, `O6 (26-DoF)` | Below (§1–§3) |
+| [`smolvla/`](smolvla/) | `SmolVLA-Touch` / `SmolVLA-Vision` | `S1 · 28.6Hz` | `finetuned` | `Offline` | `L20 (46-DoF)`, `O6 (26-DoF)` | Below (§1–§3) |
+| [`rua/`](rua/) | `hybrid-rua-no-llm`, `hybrid-rua-gemini4neon`, `pure-rua-direct-gemini4neon` (0-GPU) | `S1+S0` / `S2+S1+S0` / `S2 · Agent` | `finetuned` / `zero-shot` | `Offline` / `Online / API` | `O6 (26-DoF)` | [rua/README.md](rua/README.md) |
+| [`rua_rl/`](rua_rl/) | `rua-rl-online-gemini4neon` (`J=22.042`), `rua-rl-offline` (`J=20.736`) | `S2+S1+S0 · RL` / `S1+S0 · RL` | `rl` | `Online / API` / `Offline` | `O6 (26-DoF)` | [rua_rl/README.md](rua_rl/README.md) |
+| [`rua_rl/l20/`](rua_rl/l20/) | `rua-rl-offline-l20` (`S1/S5` GRU Residual PPO + `S6/S7` contact skills) | `S1+S0 · RL` | `rl` | `Offline` | `L20 (46-DoF)` | [rua_rl/README.md](rua_rl/README.md#linkerhand-l20-ar508_l20_bimanualv1-46-dof-offline-rua--rl-l20) |
+
+### S1 Offline Imitation Matrix (`3×2` Vision vs. Touch)
+
+All six S1 baseline policies are trained strictly offline on the **public 350-episode DexGauge dataset** (tasks `S1–S7`, 50 demos/task). Both **46-DoF `ar508_l20_bimanual.v1`** (`5×12×6` tactile) and **26-DoF `ar508_o6_bimanual.v1`** (`5×10×4` tactile, automatically center-padded to `12×6`) datasets and checkpoints are detected automatically from `traj.npz` / checkpoint `stats`:
 
 | Baseline | Architecture | Modalities | Tactile Fusion Modes |
 |---|---|---|---|
@@ -10,8 +25,6 @@ This directory contains the full training and Luban Arena inference server code 
 | **DiffPol-Vision** | 3× ResNet18 SpatialSoftmax + 1D Conditional U-Net (DDIM) | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
 | **SmolVLA-Touch** | SmolVLM2-500M + Tactile Encoder + Flow Matching Action Expert | 46/26-DoF proprio + 3× RGB + Bilateral `5×12×6` Tactile | `deep_expert` (33-site 16-layer Action-Expert adaLN FiLM), `expert`, `token`, or `concat` |
 | **SmolVLA-Vision** | SmolVLM2-500M + Flow Matching | 46/26-DoF proprio + 3× RGB | `--no-tactile` |
-
-> **Looking for the Robot-Use Agent (`RUA` & `RUA + RL`) reference controllers?** See **[baselines/rua/README.md](rua/README.md)** for `hybrid-rua-no-llm` (`Offline`), `hybrid-rua-gemini4neon` (`Online / API`), and 0-GPU `pure-rua-direct-gemini4neon` (`Online / API`), and **[baselines/rua_rl/README.md](rua_rl/README.md)** for the modular **`RUA + RL`** controllers across both **`ar508_o6_bimanual.v1`** (`rua-rl-online-gemini4neon` & `rua-rl-offline`) and **`ar508_l20_bimanual.v1`** (`l20/`).
 
 ---
 
@@ -26,6 +39,8 @@ huggingface-cli download --repo-type dataset luban-arena/DexGaugeDataset \
   --exclude "o6/*" --local-dir ./vtla_data
 huggingface-cli download --repo-type dataset luban-arena/DexGaugeDataset \
   --include "o6/*" --local-dir ./vtla_data_o6
+huggingface-cli download --repo-type dataset luban-arena/DexGaugeAsset \
+  --local-dir ./vtla_assets
 
 # Option B: Download via ModelScope CLI (China Mirror)
 pip install -U modelscope
@@ -152,7 +167,9 @@ docker build -f baselines/smolvla/Dockerfile.smolvla \
   --build-arg MODEL_VERSION=v4-pub350-s1-s7 \
   -t my-smolvla-touch:v4 .
 
-# Offline read-only sandbox verification
+# Offline read-only sandbox verification (protocol + full OCI / sandbox check)
+vtla-policy-check my-act-touch:v4 --contract ar508_l20_bimanual.v1 --steps 20 --gpus '"device=0"'
+
 docker run --rm -d --name vtla-test --gpus all --network none --read-only --tmpfs /tmp \
   -p 8000:8000 my-act-touch:v4
 python3 starter/verify_policy_protocol.py --url ws://127.0.0.1:8000 --expect-tactile
@@ -168,3 +185,13 @@ docker run --rm --gpus all --network host \
 
 docker rm -f vtla-test
 ```
+
+> **Tip**: You can optionally tag submissions with `LABEL org.evolabs.vtla.adaptation="finetuned"` (or `"zero-shot"` / `"rl"`) so the leaderboard displays and filters your training regime accurately (see [docs/spec.zh-CN.md](../docs/spec.zh-CN.md)).
+
+---
+
+## 4. RUA & Modular RUA + RL Reference Controllers
+
+- **O6 Robot-Use Agents ([`rua/README.md`](rua/README.md))**: Pure-NumPy analytical FK/IK + 30 Hz tactile cerebellum for `hybrid-rua-no-llm` (`Offline`), `hybrid-rua-gemini4neon` (`Online / API`), and 0-GPU `pure-rua-direct-gemini4neon` (`zero-shot`, `Online / API`).
+- **O6 & L20 Modular RUA + RL ([`rua_rl/README.md`](rua_rl/README.md))**: Hot-pluggable S1–S7 router combining Residual PPO tactile controllers and VBD contact skills across both **`ar508_o6_bimanual.v1`** (`rua-rl-online-gemini4neon`, `rua-rl-offline`) and **`ar508_l20_bimanual.v1`** ([`rua_rl/l20/`](rua_rl/l20/)).
+- **Public 64-Env GPU S1 RL Training Env ([`envs/s1_dex_s0_vec/README.md`](../envs/s1_dex_s0_vec/README.md))**: Sanitized MJWarp training environment (`28.57 / 100 / 200 Hz`, train-seed firewall `[1, 19999]`) for training custom Residual PPO checkpoints.

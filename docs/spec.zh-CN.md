@@ -1,13 +1,13 @@
-# Luban Arena（鲁班擂台）参赛者技术规格
+# LinkerBot DexGauge 参赛者技术规格
 
 版本：`seven-scene-0.3.2`  
 容器推理协议：`evolabs.vtla.policy.v1`  
 当前主赛道本体合同：`ar508_l20_bimanual.v1`（46-DoF）与 `ar508_o6_bimanual.v1`（26-DoF）统一多灵巧手赛道  
 当前规则与判分锚点：`seven-scene-0.3.2`（`judge_hash = 2fa1eb0eba036454`）
 
-本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
+本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs LinkerBot DexGauge`。
 
-> **状态说明**：本文档定义 Luban Arena 统一多灵巧手主赛道（**ROKAE AR5-08 × LinkerHand L20 双手 46-DoF / LinkerHand O6 双手 26-DoF × S1–S7 七场景**，当前活跃套件 `l20-bimanual-v1.1-hidden@2026-12` 原生同时接收 `ar508_l20_bimanual.v1` 与 `ar508_o6_bimanual.v1` 两种本体合同提交并自动分发至对应闭环仿真器、排行榜展示 `L20`/`O6` 构型徽标与筛选）。实时榜单与提交入口见 [https://bench.luban.tech](https://bench.luban.tech)。
+> **状态说明**：本文档定义 LinkerBot DexGauge 统一多灵巧手主赛道（**ROKAE AR5-08 × LinkerHand L20 双手 46-DoF / LinkerHand O6 双手 26-DoF × S1–S7 七场景**，当前活跃套件 `l20-bimanual-v1.1-hidden@2026-12` 原生同时接收 `ar508_l20_bimanual.v1` 与 `ar508_o6_bimanual.v1` 两种本体合同提交并自动分发至对应闭环仿真器、排行榜展示 `L20`/`O6` 构型徽标与筛选）。实时榜单与提交入口见 [https://bench.luban.tech](https://bench.luban.tech)。
 
 ## 1. 交付物与容器安全沙箱要求
 

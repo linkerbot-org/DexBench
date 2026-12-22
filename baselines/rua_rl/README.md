@@ -1,4 +1,4 @@
-# Modular RUA + RL Reference Controllers (`O6 · 26-DoF` & `L20 · 46-DoF`)
+# LinkerBot DexGauge Modular RUA + RL Reference Controllers (`O6 · 26-DoF` & `L20 · 46-DoF`)
 
 This directory provides the open-source reference architectures for modular **RUA + Residual PPO / Contact-Skill** controllers across both hands:
 - **LinkerHand O6 (`ar508_o6_bimanual.v1`, 26-DoF, `o6-v5.0`)**: top two live submissions on `l20-bimanual-v1.1-hidden@2026-12` (`seven-scene-0.3.2`, `judge_hash = 2fa1eb0eba036454`) at [bench.luban.tech](https://bench.luban.tech).

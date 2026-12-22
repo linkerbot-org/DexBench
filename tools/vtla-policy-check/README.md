@@ -1,6 +1,6 @@
-# vtla-policy-check
+# vtla-policy-check（LinkerBot DexGauge 本地自检工具）
 
-独立、可 `pip` 安装、无仿真器依赖的 `evolabs.vtla.policy.v1` 本地静态预检与沙箱协议自检工具。
+独立、可 `pip` 安装、无仿真器依赖的 LinkerBot DexGauge（`evolabs.vtla.policy.v1`）本地静态预检与沙箱协议自检工具。
 
 ```bash
 python -m pip install ./tools/vtla-policy-check
@@ -17,7 +17,7 @@ vtla-policy-check <本地镜像> --contract ar508_o6_right.v1 --steps 50 --gpus 
 
 工具只检查本地镜像，**不 pull、不 push**。它依次执行：
 
-1. `linux/amd64`、30 GB 大小上限、协议/本体/网络标签、非 root `USER`、启动入口和 GPU 标签静态检查。
+1. `linux/amd64`、30 GB 大小上限、协议/本体/网络/训练范式（`org.evolabs.vtla.adaptation`：`zero-shot` / `finetuned` / `rl`）标签、非 root `USER`、启动入口和 GPU 标签静态检查。
 2. 创建唯一的 Docker 隔离网络（`offline` 模式启用 `--internal` 断网，`internet` 模式对应 `Online / API` 受控出网），不向宿主机发布端口；容器启用只读根文件系统、仅 `/tmp` tmpfs 可写、`--cap-drop ALL` 与非特权 UID `65532:65532`（显式 `--gpus none` 时自动注入 `VTLA_DEVICE=cpu`）。
 3. 首次连接读取并钉住 `metadata` 原始字节 SHA-256；第二次连接模拟新 episode，拒绝任何 `metadata` 变化。
 4. 按镜像声明发送确定性的公开合同形状观测，按 `action_horizon` 回放控制步，检查动作形状、数值类型、有限值、`info` 体积和推理超时，输出延迟分布（`p50` / `p95` / `max`）。

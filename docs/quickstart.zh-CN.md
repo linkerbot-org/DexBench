@@ -1,8 +1,8 @@
-# Luban Arena（鲁班擂台）参赛者本地自检与提交流程指南（首发发布候选）
+# LinkerBot DexGauge 参赛者本地自检与提交流程指南
 
-本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
+本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs LinkerBot DexGauge`。
 
-> **状态说明**：当前活跃统一主赛道套件为 `l20-bimanual-v1.1-hidden@2026-12`，原生覆盖 **L20 双手**（主合同 `ar508_l20_bimanual.v1`，46 DoF）与 **O6 双手**（紧凑合同 `ar508_o6_bimanual.v1`，26 DoF）两类双手本体合同（`vtla-policy-check` 同样兼容历史单手合同）。赛道是否开放接收公开提交以 [Luban Arena](https://bench.luban.tech) 实时状态为准；若暂不打榜、仅需本地闭环仿真评测，可直接使用下述 GHCR 公开镜像 `ghcr.io/luban-arena/vtla-sim:v1.4.0`。完整规则见 [spec.zh-CN.md](spec.zh-CN.md)；若接入外部 VLM / LLM / Agent HTTP API 打榜，请同时阅读 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)。
+> **状态说明**：当前活跃统一主赛道套件为 `l20-bimanual-v1.1-hidden@2026-12`，原生覆盖 **L20 双手**（主合同 `ar508_l20_bimanual.v1`，46 DoF）与 **O6 双手**（紧凑合同 `ar508_o6_bimanual.v1`，26 DoF）两类双手本体合同（`vtla-policy-check` 同样兼容历史单手合同）。赛道开放状态以 [LinkerBot DexGauge（bench.luban.tech）](https://bench.luban.tech) 实时页面为准；若暂不打榜、仅需本地闭环仿真评测，可直接使用下述 GHCR 公开镜像 `ghcr.io/luban-arena/vtla-sim:v1.4.0`。完整规则见 [spec.zh-CN.md](spec.zh-CN.md)；若接入外部 VLM / LLM / Agent HTTP API 打榜，请同时阅读 [agent-api-guide.zh-CN.md](agent-api-guide.zh-CN.md)。
 
 ## 1. 准备本地自检环境
 
@@ -76,7 +76,7 @@ ENTRYPOINT ["python", "-m", "vtla_policy_check.reference_server"]
 - **监听与入口**：必须声明非 root 数字或命名 `USER`，并提供 `ENTRYPOINT` 或 `CMD`；服务监听 `0.0.0.0:${VTLA_PORT}`（缺省 `8000`），每条连接先发一帧固定字节的 MessagePack `metadata`，再循环收观测回动作。
 - **只读根文件系统**：沙箱以 `readOnlyRootFilesystem: true`、UID `65532:65532`、`drop ALL capabilities` 运行，仅 `/tmp`（上限 8 GiB）可写；请将 `HOME`、`XDG_CACHE_HOME` 等指向 `/tmp`。
 - **GPU 声明**：需要单卡推理的策略请将标签设为 `org.evolabs.vtla.gpu-count=1`（缺省未写时按 `1` 处理，平台当前上限为 `1`），并按 `VTLA_DEVICE` 选择设备；`gpu-count=0` 的镜像在托管沙箱中会被注入 `NVIDIA_VISIBLE_DEVICES=void`，看不到宿主 GPU。
-- **官方预构建 CUDA 12.8 公共基础镜像与基线模板**：平台提供预装 PyTorch 2.7 + CUDA 12.8（原生兼容评测节点 RTX PRO 5000 Blackwell）+ LeRobot + `websockets` + `msgpack` 的公共底座 `registry.sim.luban.tech/public/vtla-policy-base:cu128`。可直接基于仓库根目录下的 [`starter/Dockerfile`](../starter/Dockerfile) 在数秒内完成增量打包，或参考 [`baselines/`](../baselines/) 中 `ACT`、`Diffusion Policy` 与 `SmolVLA`（`3×2` 视觉 vs. 触觉基线矩阵）的完整训练及推理容器实现。
+- **官方预构建 CUDA 12.8 公共基础镜像与基线模板**：平台提供预装 PyTorch 2.7 + CUDA 12.8（原生兼容评测节点 RTX PRO 5000 Blackwell）+ LeRobot + `websockets` + `msgpack` 的公共底座 `registry.sim.luban.tech/public/vtla-policy-base:cu128`。可直接基于仓库根目录下的 [`starter/Dockerfile`](../starter/Dockerfile) 在数秒内完成增量打包，或参考 [`baselines/`](../baselines/README.md) 中的 `ACT`、`Diffusion Policy`、`SmolVLA`、`RUA`（[`baselines/rua/`](../baselines/rua/README.md)）及模块化 `RUA + RL`（O6 / L20，[`baselines/rua_rl/`](../baselines/rua_rl/README.md)）完整训练及推理容器实现。
 - **宿主驱动兼容（待公布矩阵 D1）**：请勿仅根据本机 GPU 可运行推断线上节点兼容；正式开放时以提交页公布的评测节点 GPU 型号与最低 NVIDIA 驱动版本矩阵为准。
 
 ## 4. 自检自有本地镜像
@@ -132,7 +132,7 @@ docker run --rm --gpus all --network host \
 
 ## 6. 镜像推送与打榜提交流程
 
-当 [Luban Arena](https://bench.luban.tech) 开放对应活跃套件（例如统一多灵巧手主赛道 `l20-bimanual-v1.1-hidden@2026-12`）接收提交时，按以下步骤推送并提交：
+当 [LinkerBot DexGauge（bench.luban.tech）](https://bench.luban.tech) 开放对应活跃套件（例如统一多灵巧手主赛道 `l20-bimanual-v1.1-hidden@2026-12`）接收提交时，按以下步骤推送并提交：
 
 1. **登录站点自动开通隔离仓库**：访问 `https://bench.luban.tech` 完成 OIDC 登录，平台会自动为当前账号分配独立的私有 Harbor 项目 `c-<20位哈希>`（可在页面个人信息区查看）。
 2. **获取 Harbor CLI Secret 登录镜像仓**：使用同一账号登录 `https://registry.sim.luban.tech`（OIDC 登录），在右上角 **User Profile（用户配置）** 复制 **CLI Secret** 执行登录（切勿使用网页登录密码）：

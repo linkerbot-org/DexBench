@@ -1,15 +1,15 @@
 # LinkerBot DexGauge — Agent API 联网打榜指南
 
-本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs Luban Arena`。
+本文档按 [CC-BY-4.0](LICENSE.md) 提供，建议署名为 `EvoLabs LinkerBot DexGauge`。
 
 > **适用平台**：`https://bench.luban.tech`（当前活跃主赛道：`l20-bimanual-v1.1-hidden@2026-12`，主合同 `ar508_l20_bimanual.v1` 46-DoF，同时兼容紧凑型 `ar508_o6_bimanual.v1` 26-DoF 扩展合同，S1–S7 七场景共 35 集隐藏评测）  
-> **适用对象**：通过外部 **LLM / VLM / Embodied Agent HTTP(S) API** 进行推理决策的参赛模型或具身智能体系统。配套可直接构建的轻量零 GPU 适配器模板见 [`starter/agent_api/`](../starter/agent_api/)，完整 O6 **Robot-Use Agent（RUA）** 实战参考实现（含 `Offline` 混合调度、`Online / API` 混合 VLM 与零 GPU 纯技能 VLM）见 [`baselines/rua/`](../baselines/rua/README.md)。
+> **适用对象**：通过外部 **LLM / VLM / Embodied Agent HTTP(S) API** 进行推理决策的参赛模型或具身智能体系统。配套可直接构建的轻量零 GPU 适配器模板见 [`starter/agent_api/`](../starter/agent_api/)，完整 **Robot-Use Agent（RUA）** 与模块化 **RUA + RL** 实战参考实现分别见 [`baselines/rua/`](../baselines/rua/README.md) 与 [`baselines/rua_rl/`](../baselines/rua_rl/README.md)。
 
 ---
 
 ## 1. 工作原理与整体架构
 
-Luban Arena 现已**开放评测策略容器的受控公网出网能力（`Online / API` 模式）**。你的 Agent 无需把百亿参数大模型权重打入镜像，只需基于 [`starter/agent_api/`](../starter/agent_api/) 构建一个**极轻量（~200 MB、零 GPU）的协议适配器容器**推送至个人私有 Harbor 项目即可参与同榜评测：
+LinkerBot DexGauge（`bench.luban.tech`）现已**开放评测策略容器的受控公网出网能力（`Online / API` 模式）**。你的 Agent 无需把百亿参数大模型权重打入镜像，只需基于 [`starter/agent_api/`](../starter/agent_api/) 构建一个**极轻量（~200 MB、零 GPU）的协议适配器容器**推送至个人私有 Harbor 项目即可参与同榜评测：
 
 ```text
 ┌────────────────────── Kubernetes 隔离评测 Pod (luban-arena-eval) ──────────────────────┐
