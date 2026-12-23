@@ -7,7 +7,11 @@ Single source of truth shared across:
 from __future__ import annotations
 
 import numpy as np
-import torch
+
+try:
+    import torch
+except ImportError:  # pragma: no cover - allows lightweight CPU/CI imports without PyTorch
+    torch = None  # type: ignore[assignment]
 
 # Public 46-DoF layout on ar508_l20_bimanual.v1:
 #   0..6   : left arm (7)
@@ -73,6 +77,21 @@ S1_MAX_EP_STEPS = 700  # 24.5 s (L20 S1 demos finish in 20.6..22.1 s; timeout=30
 S1_ACTOR_SINGLE_DIM = 23 * 5 + 20 + 10 + 3 + 1  # 149
 S5_MAX_EP_STEPS = 960  # 33.6 s (timeout=35s)
 S5_ACTOR_SINGLE_DIM = 46 * 5 + 40 + 20 + 6 + 1  # 297
+
+TRAIN_SEED_MIN = 1
+TRAIN_SEED_MAX = 19999
+
+
+def assert_train_seed(seed: int) -> int:
+    """Enforce strict train-vs-eval seed firewall (public training seeds: [1, 19999])."""
+    s = int(seed)
+    if not (TRAIN_SEED_MIN <= s <= TRAIN_SEED_MAX):
+        raise ValueError(
+            f"Refusing to run RL training with seed={s}: public training seeds must be in "
+            f"[{TRAIN_SEED_MIN}, {TRAIN_SEED_MAX}] to stay disjoint from dev eval [20261, 20265] "
+            f"and held-out/hidden evaluation suites (30001+)."
+        )
+    return s
 
 
 def tactile_features_from_grid_l20_np(tac_5x12x6: np.ndarray) -> np.ndarray:

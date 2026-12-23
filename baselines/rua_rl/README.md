@@ -116,6 +116,8 @@ The `l20/` subdirectory extends the same modular paradigm to **46-DoF LinkerHand
 | **S6** `s6_vbd_cup_stack` | `L20S6BimanualSkillBackend` (46-DoF visual-aligned VBD cup skill) | `u_nom_s6_l20.pt`, `vis_ik_grid_s6_l20.pt` |
 | **S7** `s7_vbd_blind_ball_grasp` | `L20S7BlindBallBackend` (pure-NumPy FK/IK blind tactile sweep & cage) | None (zero checkpoint files required) |
 
+> **Building L20 priors & training L20 `S1` / `S5` Residual PPO from scratch**: Use the public CPU prior builders (`build_l20_s{1,5,6}_prior.py`) and 128-env GPU MJWarp trainers (`train_l20_s{1,5}_ppo.py`) in [envs/l20_dex_s0_vec/](../../envs/l20_dex_s0_vec/README.md) (strictly isolated to public training seeds `[1, 19999]`).
+
 ```bash
 # 1. Build Offline L20 RUA+RL container from repository root
 docker build -f baselines/rua_rl/l20/Dockerfile \

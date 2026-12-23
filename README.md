@@ -24,7 +24,7 @@
 
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
 - **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0` (`:latest`)
-- **Public RL Train VecEnv (`S1`, 64-Env GPU MJWarp, `28.57 / 100 / 200 Hz`, Hidden Eval Isolated)**: [envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)
+- **Public RL Train VecEnvs (GPU MJWarp, Hidden Eval Isolated)**: [envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md) (`O6 · 26-DoF`, `S1`, `28.57 / 100 / 200 Hz`) · [envs/l20_dex_s0_vec/](envs/l20_dex_s0_vec/README.md) (`L20 · 46-DoF`, `S1` & `S5` Residual PPO + `S1/S5/S6` prior builders)
 - **Official Training Datasets (L20 46-DoF & O6 26-DoF, 350 + 350 demos, S1–S7)**: [Hugging Face (`DexGaugeDataset`)](https://huggingface.co/datasets/luban-arena/DexGaugeDataset) · [ModelScope (`DexGaugeDataset`)](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)
 - **Public Simulation & VBD Tactile Assets (OpenUSD Robots/Parts + 10-Finger VBD Elastomer Mesh)**: [Hugging Face (`DexGaugeAsset`)](https://huggingface.co/datasets/luban-arena/DexGaugeAsset) · [Isaac Lab-Arena Plugin (`DexGauge-Arena`)](https://github.com/linkerbot-org/DexGauge-Arena)
 - **中文参赛与协议文档**: [Dex System 0 高频赛道规格](docs/dex-system0-track.zh-CN.md) · [docs/quickstart.zh-CN.md](docs/quickstart.zh-CN.md) · [docs/spec.zh-CN.md](docs/spec.zh-CN.md) · [docs/agent-api-guide.zh-CN.md](docs/agent-api-guide.zh-CN.md) · [docs/agentic-policy-guide.zh-CN.md](docs/agentic-policy-guide.zh-CN.md)
@@ -104,7 +104,8 @@ On `s1_grasp_slip_recovery` (AR5-08 + O6, unmodified `seven-scene-0.3.2`, zero p
 
 ```text
 ├── envs/                      # Public sanitized GPU-vectorized RL Train VecEnvs (train-vs-hidden seed firewall)
-│   └── s1_dex_s0_vec/         # S1 64-env MJWarp Residual PPO env (28.57 / 100 / 200 Hz) + trainer + S0 server
+│   ├── s1_dex_s0_vec/         # O6 (26-DoF) S1 64-env MJWarp Residual PPO env (28.57 / 100 / 200 Hz) + trainer + S0 server
+│   └── l20_dex_s0_vec/        # L20 (46-DoF) S1 & S5 128-env MJWarp Residual PPO envs + trainers + S1/S5/S6 prior builders
 ├── assets/                    # Benchmark visual overview
 ├── starter/                   # Minimal evolabs.vtla.policy.v1 WebSocket starter & Agent API adapter
 │   ├── Dockerfile

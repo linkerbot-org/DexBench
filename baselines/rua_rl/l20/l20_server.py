@@ -450,10 +450,17 @@ def main() -> None:
     ap.add_argument("--ckpt-dir", type=Path, default=Path(os.environ.get("L20_CKPT_DIR", str(_HERE / "checkpoints"))))
     ap.add_argument("--s1-ppo", type=Path, default=Path(os.environ["L20_S1_PPO"]) if os.environ.get("L20_S1_PPO") else None)
     ap.add_argument("--s5-ppo", type=Path, default=Path(os.environ["L20_S5_PPO"]) if os.environ.get("L20_S5_PPO") else None)
+    ap.add_argument("--no-ppo", action="store_true", help="Disable auto-loading s1_l20_best.pt / s5_l20_best.pt from --ckpt-dir")
     ap.add_argument("--device", default=os.environ.get("VTLA_DEVICE", "cuda:0"))
     ap.add_argument("--model-name", default=os.environ.get("MODEL_NAME", "rua-rl-offline-l20"))
     ap.add_argument("--model-version", default=os.environ.get("MODEL_VERSION", "l20-v1.0"))
-    asyncio.run(_run(ap.parse_args()))
+    args = ap.parse_args()
+    if not args.no_ppo:
+        if args.s1_ppo is None and (args.ckpt_dir / "s1_l20_best.pt").is_file():
+            args.s1_ppo = args.ckpt_dir / "s1_l20_best.pt"
+        if args.s5_ppo is None and (args.ckpt_dir / "s5_l20_best.pt").is_file():
+            args.s5_ppo = args.ckpt_dir / "s5_l20_best.pt"
+    asyncio.run(_run(args))
 
 
 if __name__ == "__main__":

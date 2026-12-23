@@ -24,7 +24,7 @@
 
 - **在线盲测竞技场与实时榜单**：https://bench.luban.tech
 - **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0`（`:latest`）
-- **公开并行 RL 训练环境（`S1`，64-Env GPU MJWarp，支持 `28.57 / 100 / 200 Hz`，隐藏评测分布严格隔离）**：[envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)
+- **公开并行 RL 训练环境（GPU MJWarp，隐藏评测分布严格隔离）**：[envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)（`O6 · 26-DoF`，`S1`，支持 `28.57 / 100 / 200 Hz`）· [envs/l20_dex_s0_vec/](envs/l20_dex_s0_vec/README.md)（`L20 · 46-DoF`，`S1` 与 `S5` 残差 PPO 训练 + `S1/S5/S6` 名义先验构建）
 - **官方训练数据集（L20 46-DoF 与 O6 26-DoF，350 + 350 条演示，S1–S7）**：[Hugging Face (`DexGaugeDataset`)](https://huggingface.co/datasets/luban-arena/DexGaugeDataset) · [ModelScope（国内镜像 `DexGaugeDataset`）](https://modelscope.cn/datasets/luban-arena/DexGaugeDataset)
 - **公开仿真与 VBD 触觉资产（OpenUSD 机器人/道具 + 10 指 VBD 弹性体网格）**：[Hugging Face (`DexGaugeAsset`)](https://huggingface.co/datasets/luban-arena/DexGaugeAsset) · [Isaac Lab-Arena 插件 (`DexGauge-Arena`)](https://github.com/linkerbot-org/DexGauge-Arena)
 - **中文参赛与协议文档**：[Dex System 0 高频赛道规格](docs/dex-system0-track.zh-CN.md) · [快速上手与提交流程](docs/quickstart.zh-CN.md) · [技术规格与计分规则](docs/spec.zh-CN.md) · [Agent API 联网打榜指南](docs/agent-api-guide.zh-CN.md) · [Agentic 策略接入指南](docs/agentic-policy-guide.zh-CN.md)
@@ -104,7 +104,8 @@
 
 ```text
 ├── envs/                      # 公开脱敏并行 RL 训练环境（内置训练/隐藏测试种子防火墙）
-│   └── s1_dex_s0_vec/         # S1 64-Env GPU MJWarp Residual PPO 环境（28.57 / 100 / 200 Hz）+ 训练/服务脚本
+│   ├── s1_dex_s0_vec/         # O6 (26-DoF) S1 64-Env GPU MJWarp Residual PPO 环境（28.57 / 100 / 200 Hz）+ 训练/服务脚本
+│   └── l20_dex_s0_vec/        # L20 (46-DoF) S1 & S5 128-Env GPU MJWarp Residual PPO 环境 + 训练脚本 + S1/S5/S6 先验构建
 ├── assets/                    # 基准七场景总览图
 ├── starter/                   # 最小 evolabs.vtla.policy.v1 WebSocket 模板与 Agent API 适配器
 │   ├── Dockerfile

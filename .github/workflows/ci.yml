@@ -34,6 +34,14 @@ jobs:
             envs/s1_dex_s0_vec/train_bc_base.py \
             envs/s1_dex_s0_vec/train_s1_s0_ppo.py \
             envs/s1_dex_s0_vec/vis_prior.py \
+            envs/l20_dex_s0_vec/_bootstrap.py \
+            envs/l20_dex_s0_vec/build_l20_s1_prior.py \
+            envs/l20_dex_s0_vec/build_l20_s5_prior.py \
+            envs/l20_dex_s0_vec/build_l20_s6_prior.py \
+            envs/l20_dex_s0_vec/l20_s1_vec_env.py \
+            envs/l20_dex_s0_vec/l20_s5_vec_env.py \
+            envs/l20_dex_s0_vec/train_l20_s1_ppo.py \
+            envs/l20_dex_s0_vec/train_l20_s5_ppo.py \
             baselines/act/train_act_touch.py \
             baselines/act/act_policy_server.py \
             baselines/diffusion/train_diffusion_policy.py \

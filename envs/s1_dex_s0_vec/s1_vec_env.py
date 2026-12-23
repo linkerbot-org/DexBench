@@ -270,6 +270,12 @@ class S1VecResidualEnv:
         csim.ensure_sim_eula()
         os.environ["RL_FINGERTIP_TORSION_M"] = ".0025"
         _setup_isaaclab_paths()
+        try:
+            import rich  # noqa: F401
+        except ModuleNotFoundError:
+            for _prebundle in sorted(Path("/isaac-sim/extscache").glob("omni.cip.pip-*/pip_prebundle")):
+                if _prebundle.is_dir() and str(_prebundle) not in sys.path:
+                    sys.path.append(str(_prebundle))
         import newton_asset_adapter
 
         newton_asset_adapter.install()
@@ -291,8 +297,14 @@ class S1VecResidualEnv:
         from isaaclab.utils.math import quat_mul as qmul_t
         from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
         from isaaclab_newton.physics.newton_manager import NewtonManager
-        from isaaclab_tasks.utils.sim_launcher import launch_simulation
-        from newton.solvers import SolverNotifyFlags
+        try:
+            from isaaclab_tasks.utils.sim_launcher import launch_simulation
+        except ModuleNotFoundError:
+            from isaaclab.app.sim_launcher import launch_simulation
+        try:
+            from newton import ModelFlags as SolverNotifyFlags
+        except ImportError:
+            from newton.solvers import SolverNotifyFlags
 
         self._qmul_t = qmul_t
         self._NewtonManager = NewtonManager
@@ -506,7 +518,20 @@ class S1VecResidualEnv:
                     )
                     self_env.objects[name] = obj
                     self_env.scene.rigid_objects[name] = obj
-                self_env.scene.clone_environments(copy_from_source=False)
+                if hasattr(self_env.scene, "clone_environments"):
+                    self_env.scene.clone_environments(copy_from_source=False)
+                else:
+                    from isaaclab import cloner
+
+                    pos = cloner.grid_transforms(
+                        self_env.scene.num_envs, self_env.scene.cfg.env_spacing, device=self_env.scene.device
+                    )[0]
+                    plan = cloner.clone_plan_from_env_0(
+                        "/World/envs/env_0", "/World/envs/env_{}", self_env.scene.num_envs, self_env.scene.device, pos
+                    )
+                    cloner.replicate(
+                        plan, stage=self_env.scene.stage, replicate_physics=bool(self_env.scene.cfg.replicate_physics)
+                    )
                 NewtonManager._register_s1_vec_mon(self_env.sim.physics_manager)
 
             def _pre_physics_step(self_env, actions):
