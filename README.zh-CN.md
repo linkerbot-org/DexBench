@@ -3,7 +3,7 @@
 > **赛道定位（`v1.1`）**：**LinkerBot DexGauge** 统一评测 **S2（VLM/Agent 规划）、S1（端到端视动策略）与新增 100 / 200 Hz Dex System 0 高频触觉反射赛道** 三层架构在灵巧手富接触物理任务上的表现，**100% 向后兼容** `evolabs.vtla.policy.v1` 协议、`ghcr.io/luban-arena/vtla-sim:v1.4.0` 镜像与全部历史榜单数据。
 > **边界说明**：本基准专攻 **桌面双臂/单臂 + 多指灵巧手（LinkerHand L20 / O6）接触与操作**，不包含移动底盘或双足全身平衡。新增 **100 / 200 Hz 去视觉高频赛道（`--track s0 --control-hz 200`）** 见 [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md)。
 
-[![arXiv](https://img.shields.io/badge/arXiv-2612.38303-b31b1b.svg)](https://arxiv.org/pdf/2612.38303)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.38303-b31b1b.svg)](https://arxiv.org/abs/2612.38303?context=cs.RO)
 [![CI](https://github.com/linkerbot-org/DexGauge/actions/workflows/ci.yml/badge.svg)](https://github.com/linkerbot-org/DexGauge/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
 [![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.4.0-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
@@ -23,7 +23,7 @@
 
 **LinkerBot DexGauge** 是一个面向双臂灵巧手与高分辨率压阻触觉感知的标准化评测基准与黑盒盲测竞技场，统一覆盖 **ROKAE AR5-08** 双 7 自由度机械臂搭配 **LinkerHand L20** 双 16 自由度灵巧手（**`ar508_l20_bimanual.v1`**，**46 自由度**，`5 × 12 × 6` 指腹触觉阵列）以及 **LinkerHand O6** 双 6 自由度灵巧手（**`ar508_o6_bimanual.v1`**，**26 自由度**，`5 × 10 × 4` 指腹触觉阵列，支持自动居中补零对齐至规范 `12 × 6` 网格），并配备 **3** 路多视角 RGB 相机。
 
-- **研究论文**：[arXiv:2612.38303 (PDF)](https://arxiv.org/pdf/2612.38303) · [摘要主页](https://arxiv.org/abs/2612.38303)
+- **研究论文**：[arXiv:2612.38303](https://arxiv.org/abs/2612.38303?context=cs.RO) · [PDF](https://arxiv.org/pdf/2612.38303)
 - **在线盲测竞技场与实时榜单**：https://bench.luban.tech
 - **公开本地闭环仿真评测镜像（免登录，公开开发集种子）**：`docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0`（`:latest`）
 - **公开并行 RL 训练环境（GPU MJWarp，隐藏评测分布严格隔离）**：[envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md)（`O6 · 26-DoF`，`S1`，支持 `28.57 / 100 / 200 Hz`）· [envs/l20_dex_s0_vec/](envs/l20_dex_s0_vec/README.md)（`L20 · 46-DoF`，`S1` 与 `S5` 残差 PPO 训练 + `S1/S5/S6` 名义先验构建）
@@ -233,7 +233,7 @@ python3 scripts/tactile_perturb_proxy.py \
 
 ## 引用方式
 
-如果 LinkerBot DexGauge 或官方基线对你的研究有所帮助，欢迎引用我们的论文（[arXiv PDF](https://arxiv.org/pdf/2612.38303) · [arXiv 摘要页](https://arxiv.org/abs/2612.38303)）：
+如果 LinkerBot DexGauge 或官方基线对你的研究有所帮助，欢迎引用我们的论文（[arXiv 摘要页](https://arxiv.org/abs/2612.38303?context=cs.RO) · [arXiv PDF](https://arxiv.org/pdf/2612.38303)）：
 
 **作者：** Langyong Shi, Pengfei Wang, Runru Zhang, Chengjin Pi, Yulong Zhao, Zhengxu Hou, Shuo Gao, Wenli Li, Lingfei Liao, Qiangang Zhu, Wei Cheng, Chaojie Dong, Xinyi Quan, Zixin Ye, Yongchao Huang, Chunle Gao, Yi He, Yuhang Li, Tongyu Wei, Zhiyu Sun, Huaxia Xia, Xiaoxiao Hu*
 

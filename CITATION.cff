@@ -10,7 +10,7 @@ preferred-citation:
   title: "DexGauge: Benchmarking Dexterous Manipulation Beyond Task Success"
   year: 2026
   journal: "arXiv preprint arXiv:2612.38303"
-  url: "https://arxiv.org/pdf/2612.38303"
+  url: "https://arxiv.org/abs/2612.38303?context=cs.RO"
   authors:
     - family-names: Shi
       given-names: Langyong

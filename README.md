@@ -3,7 +3,7 @@
 > **Suite Positioning (`v1.1`)**: **LinkerBot DexGauge** evaluates contact-rich multi-finger dexterous manipulation across **all three hierarchy layers — S2 Agents, S1 Visuomotor Policies, and the new 100 / 200 Hz Dex System 0 Reflex Track** — keeping 100% backward compatibility with `evolabs.vtla.policy.v1`, `ghcr.io/luban-arena/vtla-sim:v1.4.0`, and all historical leaderboard scores.
 > **Scope Note**: Tabletop bimanual/single-arm dexterous contact layer (**LinkerHand L20 / O6**), not bipedal whole-body locomotion. See [docs/dex-system0-track.zh-CN.md](docs/dex-system0-track.zh-CN.md) for the **100 / 200 Hz camera-free Dex System 0 track** (`--track s0 --control-hz 200`).
 
-[![arXiv](https://img.shields.io/badge/arXiv-2612.38303-b31b1b.svg)](https://arxiv.org/pdf/2612.38303)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.38303-b31b1b.svg)](https://arxiv.org/abs/2612.38303?context=cs.RO)
 [![CI](https://github.com/linkerbot-org/DexGauge/actions/workflows/ci.yml/badge.svg)](https://github.com/linkerbot-org/DexGauge/actions/workflows/ci.yml)
 [![Live Leaderboard](https://img.shields.io/badge/Leaderboard-bench.luban.tech-0f766e)](https://bench.luban.tech)
 [![Local Eval Image](https://img.shields.io/badge/GHCR-vtla--sim%3Av1.4.0-14b8a6)](https://github.com/orgs/luban-arena/packages/container/package/vtla-sim)
@@ -23,7 +23,7 @@
 
 **LinkerBot DexGauge** is a standardized benchmark and blind-evaluation arena for bimanual dexterous manipulation with high-resolution piezoresistive tactile sensing across **ROKAE AR5-08** dual 7-DoF arms paired with **LinkerHand L20** dual 16-DoF hands (**`ar508_l20_bimanual.v1`**, **46-DoF**, `5 × 12 × 6` fingertip tactile arrays) and **LinkerHand O6** dual 6-DoF hands (**`ar508_o6_bimanual.v1`**, **26-DoF**, `5 × 10 × 4` fingertip tactile arrays center-padded to canonical `12 × 6`), with **3** RGB cameras.
 
-- **Paper**: [arXiv:2612.38303 (PDF)](https://arxiv.org/pdf/2612.38303) · [Abstract](https://arxiv.org/abs/2612.38303)
+- **Paper**: [arXiv:2612.38303](https://arxiv.org/abs/2612.38303?context=cs.RO) · [PDF](https://arxiv.org/pdf/2612.38303)
 - **Live Blind-Evaluation Arena**: https://bench.luban.tech
 - **Public Local Closed-Loop Simulator Image (No Login Required, Dev Seeds)**: `docker pull ghcr.io/luban-arena/vtla-sim:v1.4.0` (`:latest`)
 - **Public RL Train VecEnvs (GPU MJWarp, Hidden Eval Isolated)**: [envs/s1_dex_s0_vec/](envs/s1_dex_s0_vec/README.md) (`O6 · 26-DoF`, `S1`, `28.57 / 100 / 200 Hz`) · [envs/l20_dex_s0_vec/](envs/l20_dex_s0_vec/README.md) (`L20 · 46-DoF`, `S1` & `S5` Residual PPO + `S1/S5/S6` prior builders)
@@ -230,7 +230,7 @@ Scan the QR code to join the **DexGauge WeChat Community** for benchmark updates
 
 ## Citation
 
-If you find LinkerBot DexGauge or its baselines useful in your research, please cite our paper ([arXiv PDF](https://arxiv.org/pdf/2612.38303) · [arXiv Abstract](https://arxiv.org/abs/2612.38303)):
+If you find LinkerBot DexGauge or its baselines useful in your research, please cite our paper ([arXiv Abstract](https://arxiv.org/abs/2612.38303?context=cs.RO) · [arXiv PDF](https://arxiv.org/pdf/2612.38303)):
 
 **Authors:** Langyong Shi, Pengfei Wang, Runru Zhang, Chengjin Pi, Yulong Zhao, Zhengxu Hou, Shuo Gao, Wenli Li, Lingfei Liao, Qiangang Zhu, Wei Cheng, Chaojie Dong, Xinyi Quan, Zixin Ye, Yongchao Huang, Chunle Gao, Yi He, Yuhang Li, Tongyu Wei, Zhiyu Sun, Huaxia Xia, Xiaoxiao Hu*
 
