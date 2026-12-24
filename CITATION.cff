@@ -1,0 +1,58 @@
+cff-version: 1.2.0
+message: "If you use LinkerBot DexGauge or its baselines in your research, please cite the following paper."
+title: "DexGauge: Benchmarking Dexterous Manipulation Beyond Task Success"
+type: software
+license: Apache-2.0
+url: "https://bench.luban.tech"
+repository-code: "https://github.com/linkerbot-org/DexGauge"
+preferred-citation:
+  type: article
+  title: "DexGauge: Benchmarking Dexterous Manipulation Beyond Task Success"
+  year: 2026
+  journal: "arXiv preprint arXiv:2612.38303"
+  url: "https://arxiv.org/pdf/2612.38303"
+  authors:
+    - family-names: Shi
+      given-names: Langyong
+    - family-names: Wang
+      given-names: Pengfei
+    - family-names: Zhang
+      given-names: Runru
+    - family-names: Pi
+      given-names: Chengjin
+    - family-names: Zhao
+      given-names: Yulong
+    - family-names: Hou
+      given-names: Zhengxu
+    - family-names: Gao
+      given-names: Shuo
+    - family-names: Li
+      given-names: Wenli
+    - family-names: Liao
+      given-names: Lingfei
+    - family-names: Zhu
+      given-names: Qiangang
+    - family-names: Cheng
+      given-names: Wei
+    - family-names: Dong
+      given-names: Chaojie
+    - family-names: Quan
+      given-names: Xinyi
+    - family-names: Ye
+      given-names: Zixin
+    - family-names: Huang
+      given-names: Yongchao
+    - family-names: Gao
+      given-names: Chunle
+    - family-names: He
+      given-names: Yi
+    - family-names: Li
+      given-names: Yuhang
+    - family-names: Wei
+      given-names: Tongyu
+    - family-names: Sun
+      given-names: Zhiyu
+    - family-names: Xia
+      given-names: Huaxia
+    - family-names: Hu
+      given-names: Xiaoxiao
